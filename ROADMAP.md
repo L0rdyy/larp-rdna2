@@ -10,7 +10,7 @@ Revisão 2 (2026-12-11): ajustado conforme a revisão do Codex no PR #1. Revisã
 - **Build de referência:** concluída (P0.1).
 - **Medições:** nenhuma ainda.
 - **Próxima fase:** Fase 1, conforme [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md).
-  - **Etapa A:** linha de base e ensaios só com variáveis de ambiente (P0.1b, P0.2, P0.3, P0.4), executados pelo mantenedor na RX 6600.
+  - **Etapa A:** linha de base e ensaios sem mudanças de código (variáveis de ambiente, F10/`settings.ini` e opções de linha de comando; P0.1b, P0.2, P0.3, P0.4), executados pelo mantenedor na RX 6600.
   - **Etapa B:** experimentos de código em `exp/*`, priorizando VRAM, RAM, streaming e estabilidade, só para as hipóteses que a etapa A confirmar.
 
 Regras para todos os itens:

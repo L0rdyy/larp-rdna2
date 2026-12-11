@@ -17,7 +17,7 @@ Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve c
 - **Build de referência:** a tag base compila sem alterações. O SHA-256 do `larp.exe` e os resultados dos testes estão no §4 e em [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md) §4.
 - **Nenhuma medição de desempenho foi feita.** O binário não foi executado.
 - **Próxima fase (Fase 1):** [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md).
-  - Primeiro vêm as medições de linha de base e os ensaios só com variáveis de ambiente (P0.1b, P0.2, P0.3), executados pelo mantenedor na RX 6600.
+  - Primeiro vêm as medições de linha de base e os ensaios sem mudanças de código (variáveis de ambiente, F10/`settings.ini` e opções de linha de comando; P0.1b, P0.2, P0.3), executados pelo mantenedor na RX 6600.
   - Depois, os experimentos de código em `exp/*`, priorizando VRAM, RAM, streaming e estabilidade.
 
 ## 1. Base fixada
