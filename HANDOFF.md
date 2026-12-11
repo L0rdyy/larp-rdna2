@@ -2,7 +2,23 @@
 
 Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve conseguir continuar só com este arquivo.
 
-Última atualização: 2026-12-11 (Missão 1 e Missão 1b: instalação do toolchain, build e testes; revisão 2 do PR #1).
+Última atualização: 2026-12-11. Encerramento da etapa de documentação (Missões 1 a 1d) e proposta da Fase 1.
+
+## 0. Estado atual: etapa de documentação encerrada
+
+| Rodada do Codex no PR #1 | Cabeça revisada | Resultado | Resposta |
+|---|---|---|---|
+| 1 | `c1308cc6` | mudanças pedidas (P0–P4: FSR via `runs=`, memória × upscaling, benchmark, perfil, build, procedência) | `e74f16ff` |
+| 2 | `e74f16ff` | mudanças pedidas (manifesto warm por braço, métricas e janelas do PresentMon, reprodução off × FSR) | `764c8ffb` |
+| 3 | `764c8ffb` | um bloqueio (o esquema padrão do PresentMon 2.3.1 não emite `DisplayedTime`) | `f66508f1` |
+| 4 | `f66508f1` | **aprovado com ressalva**, sem bloqueio (intervalo inicial que começou fora da janela) | `a30773bd` |
+
+- **Merge:** o mantenedor autorizou o merge do PR #1 em `develop`, depois de o Codex revisar o diff final (ressalva da rodada 4, evidências do teste `med3`, este encerramento e a proposta da Fase 1).
+- **Build de referência:** a tag base compila sem alterações. O SHA-256 do `larp.exe` e os resultados dos testes estão no §4 e em [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md) §4.
+- **Nenhuma medição de desempenho foi feita.** O binário não foi executado.
+- **Próxima fase (Fase 1):** [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md).
+  - Primeiro vêm as medições de linha de base e os ensaios só com variáveis de ambiente (P0.1b, P0.2, P0.3), executados pelo mantenedor na RX 6600.
+  - Depois, os experimentos de código em `exp/*`, priorizando VRAM, RAM, streaming e estabilidade.
 
 ## 1. Base fixada
 
@@ -22,7 +38,7 @@ Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve c
 |---|---|---|---|
 | `main` | espelho do `main` upstream | não mexer além de sincronizar com o upstream | — |
 | `develop` | `2554c234` (tag base) | criada na Missão 1 | integração do fork |
-| `docs/missao-1-auditoria` | `develop` | PR #1 para `develop` (em revisão; sem merge) | esta documentação |
+| `docs/missao-1-auditoria` | `develop` | PR #1 para `develop`: aprovado pelo Codex na rodada 4; merge autorizado após a revisão do diff final | esta documentação |
 | `exp/streaming-budget` | `2554c234` | vazia (= base) | orçamento de streaming e VRAM para 8 GB (ROADMAP P1) |
 | `exp/upscaler-path` | `2554c234` | vazia (= base) | caminho FSR em RDNA 2 (ROADMAP P0/P1) |
 | `exp/pso-cache` | `2554c234` | vazia (= base) | workers/compilação de PSO com 16 GB de RAM (ROADMAP P2) |
@@ -61,6 +77,7 @@ Bloqueios restantes:
 - Auditoria técnica com arquivo:linha: [docs/rdna2/TECHNICAL_AUDIT.md](docs/rdna2/TECHNICAL_AUDIT.md)
 - Comparação de forks (instantâneo com SHAs): [docs/rdna2/FORK_COMPARISON.md](docs/rdna2/FORK_COMPARISON.md)
 - Roadmap P0–P4: [ROADMAP.md](ROADMAP.md)
+- Proposta da Fase 1: [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md)
 - Protocolo de benchmark: [docs/rdna2/BENCHMARKS.md](docs/rdna2/BENCHMARKS.md)
 - Notas RDNA 2: [docs/rdna2/RDNA2_OPTIMIZATION.md](docs/rdna2/RDNA2_OPTIMIZATION.md)
 - Arquitetura (resumo do fork): [docs/rdna2/ARCHITECTURE.md](docs/rdna2/ARCHITECTURE.md)
@@ -71,8 +88,9 @@ Bloqueios restantes:
 
 ## 6. Próximos passos (em ordem)
 
-1. Decidir (mantenedor do fork) se e quando o `larp.exe` local pode ser executado com o jogo do próprio usuário. Montar o pacote de teste na configuração do ensaio: Agility 1.620 (conferido), runtime FSR, `LARP_SHADER_REPLACE`. Registrar versões e hashes (BENCHMARKS §1).
-2. Na RX 6600, capturar a **linha de base** pelo protocolo de BENCHMARKS (cenários A–E), com `play.log` (FSR `runs=`, orçamento de streaming, linhas `card memory` e de commit) e PresentMon.
-3. Executar o P0 do ROADMAP: confirmar o FSR executado via `runs=`, testar a pressão de memória um fator por vez e atribuir o teto de 20–30 FPS. Só depois abrir trabalho de código nas `exp/*`.
-4. Decidir o destino da falha de teste `med3` em GPU AMD (só registrar, ou propor uma correção do teste quando contribuições ao upstream forem autorizadas).
-5. Manter o `main` do fork sincronizado com o upstream (`git fetch upstream && git push origin upstream/main:main`, sem force).
+1. Concluir o merge do PR #1 em `develop`, depois da revisão do Codex sobre o diff final.
+2. Fase 1, etapa A (mantenedor, na RX 6600; roteiro em [PHASE1_PROPOSAL](docs/rdna2/PHASE1_PROPOSAL.md) §2): executar o `larp.exe` local com o jogo do próprio usuário. Montar o pacote de teste na configuração do ensaio: Agility 1.620 (conferido), runtime FSR, `LARP_SHADER_REPLACE`. Registrar versões e hashes (BENCHMARKS §1).
+3. Na RX 6600, capturar a **linha de base** pelo protocolo de BENCHMARKS (cenários A–E), com `play.log` (FSR `runs=`, orçamento de streaming, linhas `card memory` e de commit) e PresentMon.
+4. Executar o P0 do ROADMAP (P0.1b, P0.2, P0.3, P0.4). Só depois abrir trabalho de código nas `exp/*`, na ordem da [PHASE1_PROPOSAL](docs/rdna2/PHASE1_PROPOSAL.md) §3, e somente para as hipóteses que as medições confirmarem.
+5. Decidir o destino da falha de teste `med3` em GPU AMD (só registrar, ou propor uma correção do teste quando contribuições ao upstream forem autorizadas).
+6. Manter o `main` do fork sincronizado com o upstream (`git fetch upstream && git push origin upstream/main:main`, sem force).

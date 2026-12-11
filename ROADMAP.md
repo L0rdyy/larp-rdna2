@@ -5,6 +5,14 @@ Evidências: [docs/rdna2/TECHNICAL_AUDIT.md](docs/rdna2/TECHNICAL_AUDIT.md). Med
 
 Revisão 2 (2026-12-11): ajustado conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): P0.1b (reprodução off × FSR), uma referência aquecida por braço no P0.2 e Agility 1.620 como configuração do ensaio.
 
+**Estado (2026-12-11):**
+- **Etapa de documentação encerrada.** O PR #1 passou por 4 rodadas de revisão do Codex. A rodada 4 aprovou com uma ressalva, já corrigida. O mantenedor autorizou o merge em `develop`.
+- **Build de referência:** concluída (P0.1).
+- **Medições:** nenhuma ainda.
+- **Próxima fase:** Fase 1, conforme [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md).
+  - **Etapa A:** linha de base e ensaios só com variáveis de ambiente (P0.1b, P0.2, P0.3, P0.4), executados pelo mantenedor na RX 6600.
+  - **Etapa B:** experimentos de código em `exp/*`, priorizando VRAM, RAM, streaming e estabilidade, só para as hipóteses que a etapa A confirmar.
+
 Regras para todos os itens:
 - Nenhum benefício aqui foi medido. Um item só sai de "proposto" com benchmark A/B na RX 6600 e revisão independente ([AGENTS-RDNA2.md](AGENTS-RDNA2.md)).
 - Uma mudança por branch/PR. Mudanças só para AMD ficam atrás de `is_amd()` (`crates/larp-gpu/src/host.rs:17890`). Não tocar no escopo de blobs do PR #376 (`crates/larp-gpu/src/pipeline/blobs/tests.rs:252`).
