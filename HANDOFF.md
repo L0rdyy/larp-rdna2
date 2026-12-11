@@ -2,7 +2,7 @@
 
 Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve conseguir continuar só com este arquivo.
 
-Última atualização: guia publicado em Draft separado e bancada RC4 montada e verificada em P:.
+Última atualização: automação publicada em Draft, bancada reconferida e checklist da primeira sessão preparado.
 
 ## 0. Estado atual: etapa de documentação encerrada
 
@@ -20,7 +20,7 @@ Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve c
   - Primeiro vêm as medições de linha de base e os ensaios sem mudanças de código (variáveis de ambiente, F10/`settings.ini` e opções de linha de comando; P0.1b, P0.2, P0.3), executados pelo mantenedor na RX 6600.
   - Depois, os experimentos de código em `exp/*`, priorizando VRAM, RAM, streaming e estabilidade.
 - **Retomada da etapa A:** o Claude parou no [Draft PR #2](https://github.com/L0rdyy/larp-rdna2/pull/2), cabeça `296a6176`. As [pendências da rodada 2](https://github.com/L0rdyy/larp-rdna2/pull/2#pullrequestreview-6299435582) foram tratadas em `7e82160e`, `7f1be2c6` e `2c0cef35`, publicados por fast-forward em `origin/docs/fase1-etapa-a`. O PR está em Draft com cabeça `2c0cef35`, aguardando revisão independente do Claude ou Gemini. Na publicação, passaram as 73 verificações sintéticas, o parser dos 19 blocos PowerShell e o `git diff --check`.
-- **Material para a bancada:** o [Draft PR #3](https://github.com/L0rdyy/larp-rdna2/pull/3) publica `6cdd9ea6` sobre a branch do PR #2. Inclui o [guia curto](docs/rdna2/RC4_BENCH_QUICKSTART.md) e a [investigação da RC4](docs/rdna2/RC4_DIAGNOSTICS.md). A [automação](docs/rdna2/RC4_BENCH_AUTOMATION.md) está na branch local `docs/rc4-automacao`, com uma cópia operacional em `P:\larp-bench\scripts`.
+- **Material para a bancada:** o [Draft PR #3](https://github.com/L0rdyy/larp-rdna2/pull/3) publica `6cdd9ea6` sobre a branch do PR #2. O [Draft PR #4](https://github.com/L0rdyy/larp-rdna2/pull/4) publica a [automação](docs/rdna2/RC4_BENCH_AUTOMATION.md) em `9e63fa74`, sobre a branch do PR #3. Os três PRs seguem em Draft. O [checklist da primeira sessão](docs/rdna2/RC4_FIRST_SESSION.md), o braço `720p-r0` e a confirmação de FSR 3.1 no aquecimento estão na branch local `docs/rc4-primeira-sessao`, com cópia operacional em P:.
 - **Pacote de referência:** `P:\larp-bench`, com a build RC4 e 247 shaders verificados, Agility 1.620.2, FSR SDK 2.4.0 e PresentMon Console 2.3.1. Manifestos e licenças ficam junto do pacote. `Plan` verifica a integridade sem iniciar processos de benchmark. O relatório em `P:\larp-bench\relatorio.md` permanece sem medições.
 
 ## 1. Base fixada
@@ -45,7 +45,8 @@ Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve c
 | `docs/fase1-etapa-a` | `develop` | remota em `2c0cef35`; worktree original do Claude em `296a6176` | Draft PR #2 |
 | `docs/fase1-etapa-a-bradock` | `296a6176` | ponta local `2c0cef35` publicada na branch do Draft por fast-forward | lote autorizado da rodada 2 |
 | `docs/rc4-bancada` | `2c0cef35` | Draft PR #3 em `6cdd9ea6` | guia curto, investigação e passagem de trabalho |
-| `docs/rc4-automacao` | `6cdd9ea6` | local | pacote em P:, scripts e validação estática/sintética |
+| `docs/rc4-automacao` | `6cdd9ea6` | Draft PR #4 em `9e63fa74` | scripts e validação estática/sintética |
+| `docs/rc4-primeira-sessao` | `9e63fa74` | local | checklist, braço 720p com upscale do layer desligado e validação de FSR 3.1 |
 | `exp/streaming-budget` | `2554c234` | vazia (= base) | orçamento de streaming e VRAM para 8 GB (ROADMAP P1) |
 | `exp/upscaler-path` | `2554c234` | vazia (= base) | caminho FSR em RDNA 2 (ROADMAP P0/P1) |
 | `exp/pso-cache` | `2554c234` | vazia (= base) | workers/compilação de PSO com 16 GB de RAM (ROADMAP P2) |
@@ -97,8 +98,8 @@ Bloqueios restantes:
 
 ## 6. Próximos passos (em ordem)
 
-1. Claude ou Gemini revisa o Draft PR #2 na cabeça `2c0cef35`. Para reassumir, confira o estado dos PRs #2 e #3 e do workspace original, que ficou na cabeça anterior. A automação e seus testes sintéticos estão em `docs/rc4-automacao`.
-2. Na RX 6600, o mantenedor segue [RC4_BENCH_AUTOMATION](docs/rdna2/RC4_BENCH_AUTOMATION.md) para conferir o pacote e criar as referências. O [roteiro completo](docs/rdna2/STAGE_A_RUNBOOK.md) cobre condições diferentes dos perfis automatizados.
+1. Claude ou Gemini revisa o analisador no Draft PR #2, cabeça `2c0cef35`. Para reassumir, confira o estado dos PRs #2–#4 e da worktree original do Claude. A primeira sessão usa a automação local de `docs/rc4-primeira-sessao`, além dos commits publicados.
+2. O mantenedor inicia a primeira sessão e segue [RC4_FIRST_SESSION](docs/rdna2/RC4_FIRST_SESSION.md). Guarde o CSV bruto, logs e metadados de todas as tentativas em `P:\larp-bench\runs`, para reanálise após a revisão. A política `RemoteSigned` no processo foi suficiente para os scripts locais. Os resultados da RX 6600 ainda estão pendentes.
 3. Na RX 6600, capturar a **linha de base** pelo protocolo de BENCHMARKS (cenários A–E), com `play.log` (FSR `runs=`, orçamento de streaming, linhas `card memory` e de commit) e PresentMon.
 4. Executar o P0 do ROADMAP (P0.1b, P0.2, P0.3, P0.4). Só depois abrir trabalho de código nas `exp/*`, na ordem da [PHASE1_PROPOSAL](docs/rdna2/PHASE1_PROPOSAL.md) §3, e somente para as hipóteses que as medições confirmarem.
 5. Decidir o destino da falha de teste `med3` em GPU AMD (só registrar, ou propor uma correção do teste quando contribuições ao upstream forem autorizadas).

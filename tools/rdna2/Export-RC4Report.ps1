@@ -32,10 +32,11 @@ function Get-Run($Directory) {
     $metaPath = Join-Path $Directory.FullName 'run.json'
     if (-not (Test-Path -LiteralPath $metaPath)) { return }
     $m = Get-Content -Raw -LiteralPath $metaPath | ConvertFrom-Json
-    if ($m.Mode -ne 'Run' -or $m.Stem -ne $Directory.Name -or $m.Stem -notmatch '^\d{4}-\d{2}-\d{2}_A[0-6]_[A-E]_(base|r0|fsr31|720p|seriesx|card6144|stream3072)_r\d{1,3}$') {
+    $armPattern = 'base|r0|fsr31|720p|720p-r0|seriesx|card6144|stream3072'
+    if ($m.Mode -ne 'Run' -or $m.Stem -ne $Directory.Name -or $m.Stem -notmatch "^\d{4}-\d{2}-\d{2}_A[0-6]_[A-E]_($armPattern)_r\d{1,3}$") {
         throw "Identidade de sessão inesperada: $($Directory.Name)"
     }
-    if ($m.Experiment -notmatch '^A[0-6]$' -or $m.Scenario -notmatch '^[A-E]$' -or $m.Arm -notmatch '^(base|r0|fsr31|720p|seriesx|card6144|stream3072)$') {
+    if ($m.Experiment -notmatch '^A[0-6]$' -or $m.Scenario -notmatch '^[A-E]$' -or $m.Arm -notmatch "^($armPattern)$") {
         throw "Metadados de sessão inválidos: $($Directory.Name)"
     }
     $logPath = Join-Path $Directory.FullName 'play.log'
@@ -62,8 +63,8 @@ function Get-Run($Directory) {
     }
     $providers = @($providerMatches | Select-Object -Unique)
     $provider = $providers -join '/'
-    if ($m.Arm -eq 'r0') {
-        if ($providers.Count) { $problems.Add('contexto FSR no braço r0') }
+    if ($m.Arm -in @('r0','720p-r0')) {
+        if ($providers.Count) { $problems.Add('contexto FSR com upscaler do layer desligado') }
     } elseif ($providers.Count -ne 1 -or $provider -eq '?') {
         $problems.Add('provider FSR sem confirmação única')
     } elseif ($m.Arm -eq 'fsr31' -and $provider -notmatch '^3\.1\.') {

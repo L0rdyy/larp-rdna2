@@ -2,7 +2,7 @@
 param(
     [ValidateSet('Plan','Seed','Warmup','Run')][string]$Mode = 'Plan',
     [ValidateSet('A','B','C','D','E')][string]$Scenario = 'C',
-    [ValidateSet('base','r0','fsr31','720p','seriesx','card6144','stream3072')][string]$Arm = 'base',
+    [ValidateSet('base','r0','fsr31','720p','720p-r0','seriesx','card6144','stream3072')][string]$Arm = 'base',
     [ValidatePattern('^A[0-6]$')][string]$Experiment = 'A0',
     [ValidateRange(1,999)][int]$Attempt = 1,
     [string]$GameExe,
@@ -22,8 +22,8 @@ $cache = Join-Path $work "cache-$Arm"
 $dataRef = Join-Path $reference 'data'
 $cacheRef = Join-Path $reference "cache-$Arm"
 $console = if ($Arm -eq 'seriesx') { 'series-x' } else { 'series-s' }
-$resolution = if ($Arm -eq '720p') { '1280x720' } else { '1920x1080' }
-$upscaler = if ($Arm -eq 'r0') { 'off' } else { 'fsr' }
+$resolution = if ($Arm -in @('720p','720p-r0')) { '1280x720' } else { '1920x1080' }
+$upscaler = if ($Arm -in @('r0','720p-r0')) { 'off' } else { 'fsr' }
 $provider = if ($Arm -eq 'fsr31') { '3.1' } else { '' }
 $seconds = @{ A=3600; B=60; C=120; D=90; E=3000 }[$Scenario]
 
@@ -149,6 +149,15 @@ try {
     New-Item -ItemType Directory -Force -Path $parent | Out-Null
     New-Item -ItemType Directory -Path $out | Out-Null
 
+    if ($Mode -eq 'Seed') {
+        # Valida links antes de sondar, para nunca enumerar o alvo de uma junction.
+        Assert-Tree $data
+        if ((Test-Path -LiteralPath $data -PathType Container) -and (Get-ChildItem -LiteralPath $data -Force | Select-Object -First 1)) {
+            # Seed anterior sem referência salva: preserva work\data antes de limpá-lo.
+            Copy-Tree $data (Join-Path $out 'work-data-anterior')
+            Write-Host "Conteúdo anterior de work\data preservado em $(Join-Path $out 'work-data-anterior')"
+        }
+    }
     Reset-Work $data
     Reset-Work $cache
     if ($Mode -ne 'Seed') { Copy-Tree $dataRef $data }
@@ -195,6 +204,8 @@ try {
     try {
         foreach ($key in $envSettings.Keys) { Set-Item -LiteralPath "Env:$key" -Value $envSettings[$key] }
         $launcher = Start-Process -FilePath $exe -ArgumentList (Join-Arguments $runArgs) -WorkingDirectory (Join-Path $bench 'pkg') -NoNewWindow -PassThru -RedirectStandardError (Join-Path $out 'play.log') -RedirectStandardOutput (Join-Path $out 'stdout.txt')
+        # PS 5.1: com -NoNewWindow/-Redirect*, ExitCode fica nulo se o handle não for aberto antes do fim do processo.
+        $launcherHandle = $launcher.Handle
     } finally {
         foreach ($key in $envSettings.Keys) { Remove-Item -LiteralPath "Env:$key" -ErrorAction SilentlyContinue }
         foreach ($key in $envBefore.Keys) { Set-Item -LiteralPath "Env:$key" -Value $envBefore[$key] }
@@ -206,6 +217,7 @@ try {
     $meta.ExitCode=$launcher.ExitCode
     if ($pm -and $pm.WaitForExit(10000)) { $meta.CaptureExit=$pm.ExitCode }
     $meta | ConvertTo-Json | Set-Content -LiteralPath $metaPath -Encoding UTF8
+    if ($null -eq $meta.ExitCode) { throw "larp.exe encerrou sem código de saída legível; sessão inválida. Consulte $out." }
 
     if ($Mode -eq 'Seed' -and $meta.ExitCode -eq 0) {
         $titles = @(Get-ChildItem -LiteralPath $data -Directory | Where-Object {
@@ -220,6 +232,13 @@ try {
         Save-Reference $saves $dataRef "$($titles[0].Name)\saves"
     }
     if ($Mode -eq 'Warmup' -and $meta.ExitCode -eq 0) {
+        if ($Arm -eq 'fsr31') {
+            $runs = @(Select-String -LiteralPath (Join-Path $out 'play.log') -Pattern '\bruns="?(?<provider>[0-9][0-9.]*|\?)' -AllMatches |
+                ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups['provider'].Value } | Sort-Object -Unique)
+            if ($runs.Count -ne 1 -or $runs[0] -notmatch '^3\.1\.') {
+                throw "FSR 3.1.x efetivo não confirmado. Consulte $out antes de tentar medir este braço."
+            }
+        }
         if (-not (Get-ChildItem -LiteralPath $cache -Recurse -File -Filter 'warm-manifest-v1.bin' | Select-Object -First 1)) {
             throw 'A sessão terminou sem manifesto warm.'
         }
