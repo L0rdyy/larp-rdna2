@@ -2,6 +2,16 @@
 
 Mudanças deste fork em relação à base upstream. Formato inspirado em [Keep a Changelog](https://keepachangelog.com/). As mudanças do upstream estão nas release notes do próprio upstream.
 
+## [Não lançado] — Revisão 4 do PR #1 (2026-12-11)
+
+### Corrigido (só documentação)
+- `BENCHMARKS.md`:
+  - Os frames exibidos passam a ser classificados por `MsUntilDisplayed`, e não mais por `DisplayedTime`, que não existe no esquema padrão do PresentMon 2.3.1 (`CsvOutput.cpp:270-326`). O protocolo proíbe `--v2_metrics`, que tira as colunas de intervalo, e também `--no_track_display`/`--no_track_gpu`.
+  - O pacing usa só os intervalos numéricos de `MsBetweenDisplayChange`. O primeiro frame exibido da janela fica fora dos percentis e não conta como descarte.
+  - Para cortar o CSV do cenário A é preciso um relógio comum: `--date_time` com o fuso normalizado, ou um marco comum. Sem relógio comum, não se corta.
+  - A identidade do manifesto inclui a versão do driver só em NVIDIA. Por isso o driver AMD continua fixo e registrado.
+  - O mesmo `runs=` nos dois braços torna o P0.2 inconclusivo (também no `ROADMAP.md`).
+
 ## [Não lançado] — Revisão 3 do PR #1 (2026-12-11)
 
 ### Alterado (só documentação)

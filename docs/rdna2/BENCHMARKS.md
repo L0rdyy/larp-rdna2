@@ -1,7 +1,7 @@
 # Protocolo de benchmark — RX 6600 (8 GB) / 16 GB RAM
 
 Objetivo: A/B reproduzível. **Nenhum número foi medido ainda**; a tabela no fim está vazia de propósito.
-Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): uma referência aquecida por braço (manifesto warm), métricas do PresentMon 2.3.1 corrigidas, janelas de captura definidas e o par de reprodução upscaling off × FSR.
+Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): uma referência aquecida por braço (manifesto warm), métricas do PresentMon 2.3.1 corrigidas, janelas de captura definidas e o par de reprodução upscaling off × FSR. Revisão 4 (2026-12-11): frames exibidos classificados por `MsUntilDisplayed` (o esquema padrão do 2.3.1 não tem `DisplayedTime`), relógio comum para o recorte do cenário A, driver na identidade do manifesto só em NVIDIA e `runs=` igual nos dois braços tratado como inconclusivo.
 
 ## 1. Identidade da build e do ambiente (registrar em toda sessão)
 
@@ -43,7 +43,7 @@ Get-FileHash shader-replace.sha256.txt -Algorithm SHA256
 ## 3. Estado do cache
 
 - **Frio**: `LARP_CACHE_DIR` **e** `LARP_PIPELINE_CACHE_DIR` novos e vazios. O cache de pipelines pode ficar em outro caminho (`docs/environment-variables.md:143`).
-- **Aquecido, com uma referência por braço**: o manifesto warm (`warm-manifest-v1.bin`, ao lado dos blobs) tem uma identidade. Ela é calculada a partir do executável, dos shaders de substituição, do driver, dos módulos D3D12, do **caminho da pasta** e de toda variável `LARP_*`/`VKD3D_*` fora das listas de runtime (`crates/larp-gpu/src/pipeline/manifest.rs:54-98,454-476,587-603`).
+- **Aquecido, com uma referência por braço**: o manifesto warm (`warm-manifest-v1.bin`, ao lado dos blobs) tem uma identidade. Ela é calculada a partir do executável, dos shaders de substituição, da versão do driver **só em NVIDIA** (`nvidia_driver_version()`, `manifest.rs:463-474`, `host.rs:17944-17964`; numa AMD esse campo fica vazio, por isso mantenha o driver AMD fixo e registrado, §1), dos módulos D3D12, do **caminho da pasta** e de toda variável `LARP_*`/`VKD3D_*` fora das listas de runtime (`crates/larp-gpu/src/pipeline/manifest.rs:54-98,454-476,587-603`).
   - **`LARP_FSR_VERSION` não está nessas listas, então entra na identidade.** Copiar a mesma pasta aquecida para um braço com outro valor dessa variável invalida o manifesto desse braço.
   - Nesse caso o arranque volta a descrever todos os pipelines e reescreve o manifesto, e os braços deixam de ser comparáveis no cenário A e nos primeiros minutos de B–E.
 
@@ -65,6 +65,7 @@ Get-FileHash shader-replace.sha256.txt -Algorithm SHA256
 - **Ferramenta**: **PresentMon console 2.3.1** ([manual da versão](https://github.com/GameTechDev/PresentMon/blob/v2.3.1/README-ConsoleApplication.md)). Registre o SHA-256 do executável. Trocar de versão exige refazer a linha de base, porque nomes e definições de colunas mudam entre versões. Comando fixo:
   `PresentMon-2.3.1-x64.exe --process_name larp.exe --output_file <arq>.csv --delay <d> --timed <s> --terminate_after_timed`
   Os valores de `<d>` e `<s>` vêm da tabela de cenários (§6). Registre a linha exata usada.
+- **Esquema do CSV**: use o esquema **padrão** do 2.3.1 e **não** passe `--v2_metrics`. Sem essa opção, o CSV traz `MsBetweenPresents`, `MsBetweenDisplayChange`, `MsUntilDisplayed`, `MsGPUBusy`, `AllowsTearing`, `PresentMode` e `SwapChainAddress`, mas **não** `DisplayedTime` ([cabeçalhos emitidos](https://github.com/GameTechDev/PresentMon/blob/v2.3.1/PresentMon/CsvOutput.cpp#L270-L326)). Com `--v2_metrics`, `DisplayedTime` aparece, mas os dois intervalos usados aqui somem. O CSV escreve `NA` em `MsUntilDisplayed` quando o frame não tem horário de exibição, e em `MsBetweenDisplayChange` quando o intervalo é zero ([valores](https://github.com/GameTechDev/PresentMon/blob/v2.3.1/PresentMon/CsvOutput.cpp#L429-L476)). **Frame exibido** = `MsUntilDisplayed` numérico. Não use `--no_track_display` nem `--no_track_gpu`, que removem essas colunas.
 - **Frames do app × gerados**: `--track_frame_type` (opção beta) acrescenta a coluna `FrameType`. Ela **depende de instrumentação da aplicação ou do driver** com o provider Intel-PresentMon, e nada garante que o larp ou o runtime FSR/FG emitam essa instrumentação.
   - **FG desligada** (todos os ensaios do P0): todos os frames são do app; não use `--track_frame_type`.
   - **FG ligada**: rode uma vez com `--track_frame_type`. Se a coluna vier vazia, constante ou incoerente com a taxa esperada, **registre "app/gerado: indisponível"** e reporte só a taxa exibida. Não estime a separação.
@@ -75,9 +76,9 @@ Get-FileHash shader-replace.sha256.txt -Algorithm SHA256
   | Métrica | Fórmula / série | Observação |
   |---|---|---|
   | **FPS de apresentação** | `1000 × N / Σms(MsBetweenPresents)` | ritmo das chamadas a `Present`, **inclusive frames não exibidos**. É métrica de CPU/submissão, não de pacing visível |
-  | **FPS exibido** | `1000 × N_exib / Σms(MsBetweenDisplayChange)` | só linhas exibidas (`DisplayedTime` ≠ `NA`) |
-  | **Pacing na tela** | percentis e travamentos sobre `MsBetweenDisplayChange` das linhas exibidas | — |
-  | **Frames descartados** | linhas com `DisplayedTime = NA` / total de linhas, em % | — |
+  | **FPS exibido** | `1000 × N_exib / Σms(MsBetweenDisplayChange)`, com `N_exib` = linhas exibidas na janela cujo `MsBetweenDisplayChange` é numérico | só linhas exibidas (`MsUntilDisplayed` ≠ `NA`) |
+  | **Pacing na tela** | percentis e travamentos sobre os valores **numéricos** de `MsBetweenDisplayChange` das linhas exibidas | o primeiro frame exibido da janela não tem intervalo válido (`NA`): fica fora dos percentis e **não** conta como descarte |
+  | **Frames descartados** | linhas com `MsUntilDisplayed = NA` / total de linhas, em % | — |
   | **1% low** | `1000 / média(os 1% maiores intervalos)` | sobre a série exibida; declare a série usada |
   | **0,1% low** | igual, com os 0,1% maiores | reporte também `N`: janelas curtas têm poucas amostras |
   | **P95 / P99** | percentis da série exibida, em ms | — |
@@ -104,7 +105,7 @@ Descreva os trajetos em texto (pontos de referência), sempre com o mesmo save.
 
 | ID | Cenário | Janela medida | `--delay` / `--timed` | Estressa |
 |---|---|---|---|---|
-| A | **Partida a frio**, até o controle liberado | do lançamento do `larp.exe` até a linha `pipelines: every queued one is made, the title gets its input`. **Marcador alternativo**, se essa linha não aparecer: o primeiro frame em que o personagem responde ao comando, anotado com o horário do `play.log`. A métrica principal é o **tempo até o marcador**, tirado dos horários do `play.log`; o CSV serve só para o pacing até ali | `--delay 0` e `--timed` maior que o pior caso esperado. Corte o CSV no horário do marcador | PSO, RAM, CPU |
+| A | **Partida a frio**, até o controle liberado | do lançamento do `larp.exe` até a linha `pipelines: every queued one is made, the title gets its input`. **Marcador alternativo**, se essa linha não aparecer: o primeiro frame em que o personagem responde ao comando, anotado com o horário do `play.log`. A métrica principal é o **tempo até o marcador**, tirado dos horários do `play.log`; o CSV serve só para o pacing até ali | `--delay 0` e `--timed` maior que o pior caso esperado. Para cortar o CSV no marcador, os relógios precisam ser comparáveis: use `--date_time` (no esquema padrão, a coluna de tempo vira `TimeInDateTime`, horário local com precisão de ns) e normalize o fuso antes de comparar com o `play.log`, ou registre um marco comum visível nos dois. Sem isso, não corte: o pacing de A fica fora do relatório | PSO, RAM, CPU |
 | B | **Parado**, câmera fixa | 60 s | `--delay 5 --timed 60` | linha de base GPU |
 | C | **Área movimentada**, a pé + carro, trânsito e pedestres | 120 s | `--delay 5 --timed 120` | CPU (draws), streaming |
 | D | **Direção rápida** por região não visitada na sessão | 90 s | `--delay 5 --timed 90` | streaming, DirectStorage, VRAM |
@@ -125,7 +126,7 @@ Registre a resolução interna efetiva de cada braço. A diferença de resoluç�
 
 ### 6.2 Ensaios do ROADMAP P0
 
-- **P0.2**: FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`, **com uma referência aquecida por braço**.
+- **P0.2**: FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`, **com uma referência aquecida por braço**. Se os dois braços registrarem **o mesmo `runs=`**, o A/B de versões é **inconclusivo**, mesmo que o valor seja conhecido: a variável não mudou o que rodou.
 - **P0.3**: um fator de pressão por vez; `--card-budget` em ensaio separado.
 - **P0.4**: atribuição do teto.
 
