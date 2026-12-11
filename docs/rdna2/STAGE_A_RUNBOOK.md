@@ -95,10 +95,10 @@ Captura: `Start-Captura -Stem '<data>_A0_C_<braço>_r<n>' -Segundos 120`. Tentat
 
 **Validação de cada tentativa** (`Show-Conferencia`, §7): manifesto `loaded` nos três braços; `r0` **sem** a linha `the title's upscaler context made`; `base` com `runs=<provider>`; `fsr31` com `FSR: overriding upscaler version (LARP_FSR_VERSION) ... selected=3.1.<x>` e um `runs=` **diferente** do `base`. Se o `fsr31` não mostrar a linha do override, ou mostrar o mesmo `runs=` do `base`, o contraste A3 é inconclusivo. Os contrastes A1 e A2 continuam valendo.
 
-**Entrega:** como em §10, com a linha de decisões de TM.1 no início de `anotacoes.csv`. Resumo por braço:
+**Entrega:** como em §10, com a linha de decisões de TM.1 em `P:\larp-bench\<data>\decisoes.txt` (fora do `anotacoes.csv`, que precisa começar pelo cabeçalho de §9). Resumo por braço, só com as tentativas válidas (§11):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A0_C_*.csv" -Summary
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A0_C_*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" -Summary
 ```
 
 ### TM.4 O que cada resultado leva a fazer
@@ -240,6 +240,7 @@ No início de **cada** sessão, depois de colar o bloco 1 de §3 (ele define `$O
 ```powershell
 & {
   'data: ' + (Get-Date -Format o)
+  'fuso_captura: ' + (Get-Date).ToString('zzz')   # -CaptureUtcOffset da análise do cenário A (§11)
   'fonte: ' + (git -C P:\larp-build\rc4-src rev-parse HEAD)
   'fonte limpo: ' + [string]::IsNullOrEmpty((git -C P:\larp-build\rc4-src status --porcelain))
   Get-FileHash P:\larp-bench\pkg\bin\larp.exe, P:\larp-bench\pkg\bin\D3D12\*.dll, P:\larp-bench\pkg\bin\fsr\*.dll -Algorithm SHA256 | Format-Table Hash, Path -AutoSize | Out-String -Width 300
@@ -595,7 +596,7 @@ Usa as tentativas de A1 nos cenários **A, C, D e E** (FG desligada, sem limitad
 | `commit headroom fell below 4 GiB`, `session watch: frames wait for the GPU` | podem aparecer: são dados, não erros | anote o horário |
 | `device removed`, `panicked` | nenhuma | crash: A6 |
 
-Os horários do `play.log` estão em UTC (sufixo `Z`). Os do CSV com `--date_time` estão no horário local.
+Os horários do `play.log` estão em UTC (sufixo `Z`). Os do CSV com `--date_time` estão no horário local da máquina, **sem fuso** no arquivo; por isso o fuso vai no `ambiente.txt` (`fuso_captura`, §2.5) e a análise o recebe explicitamente (§11). Não mude o fuso do Windows durante a etapa.
 
 ## 8. Rodada inválida
 
@@ -646,11 +647,14 @@ Uma vez, em `P:\larp-bench\`: `cenarios.md`, `shader-replace.sha256.txt` e a pas
 
 ```powershell
 Set-Location '<pasta do repositório>'
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*.csv" -OutCsv "P:\larp-bench\<data>\metricas.csv"
-# mediana e intervalo por ensaio/cenário/braço (passe só as tentativas válidas):
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A1_C_base_r*.csv" -Summary
-# cenário A: recorte até o marcador (horário UTC da linha do play.log)
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\<stem>.csv" -Until 2026-12-14T17:22:05.123456Z
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" -OutCsv "P:\larp-bench\<data>\metricas.csv"
+# mediana e intervalo por ensaio/cenário/braço, só com as tentativas válidas:
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A1_C_*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" -Summary
+# cenário A: recorte até o marcador (horário UTC da linha do play.log),
+# com o fuso da captura (fuso_captura do ambiente.txt, §2.5)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\<stem>.csv" -Until 2026-12-14T17:22:05.123456Z -CaptureUtcOffset -03:00
 ```
+
+O resumo (`-Summary`) só aceita rodar com `-Anotacoes` e agrega apenas os CSVs com `valida = sim` em `anotacoes.csv` (coluna `arquivo` = nome do CSV sem extensão), sem erro e sem invalidação detectada pelo próprio script (`PresentMode` mudando na janela, série exibida vazia, captura mais curta que 95 % da janela do cenário). Os demais saem na coluna `Excluidos`, com o motivo. Um braço com **menos de 3 tentativas válidas** recebe o aviso `não interprete`: complete as tentativas antes de ler o resultado. Célula vazia, texto, `NaN` ou infinito no CSV não viram número nem descarte: o arquivo sai com a coluna `Erro` (arquivo, linha e coluna) e o restante do lote é analisado.
 
 Teste do script (CSVs sintéticos, sem jogo): `powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\tests\Test-AnalyzePresentMon.ps1`.
