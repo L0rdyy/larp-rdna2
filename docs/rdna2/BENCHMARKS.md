@@ -1,7 +1,7 @@
 # Protocolo de benchmark — RX 6600 (8 GB) / 16 GB RAM
 
 Objetivo: A/B reproduzível. **Nenhum número foi medido ainda**; a tabela no fim está vazia de propósito.
-Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): uma referência aquecida por braço (manifesto warm), métricas do PresentMon 2.3.1 corrigidas, janelas de captura definidas e o par de reprodução upscaling off × FSR. Revisão 4 (2026-12-11): frames exibidos classificados por `MsUntilDisplayed` (o esquema padrão do 2.3.1 não tem `DisplayedTime`), relógio comum para o recorte do cenário A, driver na identidade do manifesto só em NVIDIA e `runs=` igual nos dois braços tratado como inconclusivo.
+Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): uma referência aquecida por braço (manifesto warm), métricas do PresentMon 2.3.1 corrigidas, janelas de captura definidas e o par de reprodução upscaling off × FSR. Revisão 4 (2026-12-11): frames exibidos classificados por `MsUntilDisplayed` (o esquema padrão do 2.3.1 não tem `DisplayedTime`), relógio comum para o recorte do cenário A, driver na identidade do manifesto só em NVIDIA e `runs=` igual nos dois braços tratado como inconclusivo. Ajuste pós-rodada 4 (2026-12-11): o intervalo do primeiro frame exibido da janela fica fora das métricas de exibição, mesmo quando numérico.
 
 ## 1. Identidade da build e do ambiente (registrar em toda sessão)
 
@@ -76,8 +76,8 @@ Get-FileHash shader-replace.sha256.txt -Algorithm SHA256
   | Métrica | Fórmula / série | Observação |
   |---|---|---|
   | **FPS de apresentação** | `1000 × N / Σms(MsBetweenPresents)` | ritmo das chamadas a `Present`, **inclusive frames não exibidos**. É métrica de CPU/submissão, não de pacing visível |
-  | **FPS exibido** | `1000 × N_exib / Σms(MsBetweenDisplayChange)`, com `N_exib` = linhas exibidas na janela cujo `MsBetweenDisplayChange` é numérico | só linhas exibidas (`MsUntilDisplayed` ≠ `NA`) |
-  | **Pacing na tela** | percentis e travamentos sobre os valores **numéricos** de `MsBetweenDisplayChange` das linhas exibidas | o primeiro frame exibido da janela não tem intervalo válido (`NA`): fica fora dos percentis e **não** conta como descarte |
+  | **FPS exibido** | `1000 × N_exib / Σms(MsBetweenDisplayChange)`, com `N_exib` = linhas exibidas na janela cujo `MsBetweenDisplayChange` é numérico, **excluída a primeira linha exibida da janela** | só linhas exibidas (`MsUntilDisplayed` ≠ `NA`); mesma série do pacing |
+  | **Pacing na tela** | percentis e travamentos sobre os valores **numéricos** de `MsBetweenDisplayChange` das linhas exibidas | o **primeiro frame exibido da janela** fica fora do FPS exibido e dos percentis **mesmo quando o intervalo dele for numérico**. O PresentMon mede esse intervalo desde a última exibição conhecida da swap chain ([`OutputThread.cpp:428-450`](https://github.com/GameTechDev/PresentMon/blob/v2.3.1/PresentMon/OutputThread.cpp#L428-L450)), então, depois do `--delay` ou de um recorte, ele começou antes da janela. O frame continua classificado como exibido por `MsUntilDisplayed` e **não** conta como descarte |
   | **Frames descartados** | linhas com `MsUntilDisplayed = NA` / total de linhas, em % | — |
   | **1% low** | `1000 / média(os 1% maiores intervalos)` | sobre a série exibida; declare a série usada |
   | **0,1% low** | igual, com os 0,1% maiores | reporte também `N`: janelas curtas têm poucas amostras |
