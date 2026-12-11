@@ -57,19 +57,19 @@ Se TM.1 fixar um cap, uma escala ou uma FG originais, troque as chaves correspon
 
 1. §2.1 a §2.5 inteiros: pastas, pacote de teste com hashes, PresentMon, máquina e `ambiente.txt`. Cole os blocos 1, 2 e 3 de §3, no console decidido em TM.1. Cerca de 1 h.
 2. Crie `config\base\settings.ini` e `config\r0\settings.ini` (§2.8).
-3. **Partida a frio comum**, que também é a conferência de §2.6:
+3. **Partida a frio comum**, que também é a conferência de §2.6. Ela exige uma **área nova**: `Assert-AreaNova` (bloco 2) falha se `P:\larp-bench\work` ou `P:\larp-bench\ref` tiverem qualquer conteúdo (cache, saves, configurações de uma passagem anterior) e só então cria as pastas vazias. Se falhar, não apague nada: renomeie as duas pastas (por exemplo, `Rename-Item P:\larp-bench\work work-antigo-1` e `Rename-Item P:\larp-bench\ref ref-antigo-1`) e rode de novo.
    ```powershell
-   New-Item -ItemType Directory -Force P:\larp-bench\work\data, P:\larp-bench\work\cache-comum | Out-Null
+   Assert-AreaNova -Ref comum
    Start-Larp -Stem conferencia -Ref comum -Opcoes '<console>'
    ```
    Espere a compilação, confira o log (§2.6, passo 3), anote o id do título (passo 4) e o tempo da partida a frio (passo 5). No mesmo jogo, vá até o início do trajeto C, **salve** e faça o trajeto C uma vez. Saia.
-4. Guarde os dados e o cache comum:
+4. Guarde os dados e o cache comum. `Copy-Espelho` (bloco 2) só aceita destinos em `work\` e `ref\`, recusa junções, **para** se o `robocopy` falhar e confere número de arquivos e bytes da cópia:
    ```powershell
-   robocopy P:\larp-bench\work\data P:\larp-bench\ref\data /MIR
-   Remove-Item "P:\larp-bench\ref\data\$TitleId\menu_style.ini" -ErrorAction SilentlyContinue
-   robocopy P:\larp-bench\work\cache-comum P:\larp-bench\ref\cache-comum /MIR
+   Copy-Espelho "$Bench\work\data" "$Bench\ref\data"
+   Remove-Item "$Bench\ref\data\$TitleId\menu_style.ini" -ErrorAction SilentlyContinue
+   Copy-Espelho "$Bench\work\cache-comum" "$Bench\ref\cache-comum"
    ```
-5. **Uma passagem própria por braço** (cerca de 12 min cada). Para cada linha abaixo: copie o cache comum para o caminho do braço, restaure os dados, abra o jogo com o ambiente do braço, carregue o save C, faça o trajeto C uma vez, saia e guarde a referência.
+5. **Uma passagem própria por braço** (cerca de 12 min cada), **igual nos três**: mesmo ponto de partida (o cache comum e os dados guardados), carregar o save C, fazer o trajeto C **uma vez**, sair pelo menu. Anote a duração de cada passagem (início em `logs\aquecimento-<braço>.inicio-utc.txt`, fim pelo relógio); se uma passagem durar mais de 2 min a mais ou a menos que as outras, refaça-a.
 
    | Braço | Comando |
    |---|---|
@@ -79,14 +79,13 @@ Se TM.1 fixar um cap, uma escala ou uma FG originais, troque as chaves correspon
 
    ```powershell
    $b = 'base'; $cfg = 'base'   # depois: $b='r0'; $cfg='r0'   e   $b='fsr31'; $cfg='base'
-   robocopy P:\larp-bench\ref\cache-comum "P:\larp-bench\work\cache-$b" /MIR
-   robocopy P:\larp-bench\ref\data P:\larp-bench\work\data /MIR
-   Copy-Item "P:\larp-bench\config\$cfg\settings.ini" "P:\larp-bench\work\data\$TitleId\settings.ini" -Force
+   Restore-Tentativa -Config $cfg -Ref $b -Origem comum   # cache comum no caminho do braço, conferido
    # agora o Start-Larp do braço (tabela acima); jogue o trajeto C e saia
-   robocopy "P:\larp-bench\work\cache-$b" "P:\larp-bench\ref\cache-$b" /MIR
+   Copy-Espelho "$Bench\work\cache-$b" "$Bench\ref\cache-$b"
    ```
-   Nesta passagem, a linha `pipeline warm manifest: made under another build ...` é **esperada**: o caminho e, no `fsr31`, a variável mudaram, e o manifesto é reescrito com a identidade do braço. Nas medições ele tem de aparecer como `loaded`.
+   Nesta passagem, a linha `pipeline warm manifest: made under another build ...` é **esperada**, inclusive no `base`: o caminho do diretório de blobs entra na identidade (de `cache-comum` para `cache-<braço>`) e, no `fsr31`, `LARP_FSR_VERSION` também ([RC4, `manifest.rs:173-220`](https://github.com/L0rdyy/larp-rdna2/blob/2554c234e05ef6e748407c03727e47ebd8eebe6f/crates/larp-gpu/src/pipeline/manifest.rs#L173-L220)). O manifesto é reescrito com a identidade do braço, e o que falta é compilado durante a passagem. Nas medições ele tem de aparecer como `loaded`.
 6. `<console>` é `--console series-s` ou `--console series-x`, conforme TM.1, e é o mesmo nos três braços.
+7. **Antes das medições**, confira cada referência: `Restore-Tentativa` recusa uma referência sem `warm-manifest-v1.bin` e confere arquivos e bytes de cada restauração. O `loaded` só prova a identidade do manifesto, não que todos os blobs estão lá nem que nada compila no trecho medido; por isso, em cada tentativa, `Show-Conferencia` também mostra `created_without_blob` e `shader_cache_misses` da linha `every queued one is made` e as linhas periódicas com pipelines sendo feitos (§7).
 
 **Sessão 2: medição (cerca de 1 h 40 min)**
 
@@ -285,7 +284,7 @@ Acrescente à mão, no fim do arquivo: versão do Adrenalin, estado de SAM, barr
 1. Abra o PowerShell normal e cole os blocos 1 e 2 de §3. Ainda não há `$TitleId`: deixe `<id>` como está.
 2. Rode o jogo uma vez com cache vazio, só para conferir o pacote:
    ```powershell
-   New-Item -ItemType Directory -Force P:\larp-bench\work\data, P:\larp-bench\work\cache-base | Out-Null
+   Assert-AreaNova -Ref base   # falha se work ou ref tiverem conteúdo; renomeie-as, não apague
    Start-Larp -Stem conferencia -Ref base
    ```
    Na primeira partida, **o teclado, o mouse e o controle ficam bloqueados** até o contador de compilação no topo da janela chegar a 100% (`docs/setup-and-quickstart.md:89-95`). Depois aparece uma tela parada que espera Enter/Start: é normal.
@@ -307,7 +306,7 @@ Acrescente à mão, no fim do arquivo: versão do Adrenalin, estado de SAM, barr
    ```
    Jogue até cada ponto de partida e salve num espaço de save próprio do cenário: B (ponto parado com câmera fixa), C (área movimentada), D (início da direção rápida), E (início do roteiro longo). Depois saia do jogo e copie os dados como referência:
    ```powershell
-   robocopy P:\larp-bench\work\data P:\larp-bench\ref\data /MIR
+   Copy-Espelho "$Bench\work\data" "$Bench\ref\data"   # para na falha e confere a cópia
    Remove-Item "P:\larp-bench\ref\data\$TitleId\menu_style.ini" -ErrorAction SilentlyContinue
    ```
    Os saves ficam em `<LARP_DATA_DIR>\<id>\saves`, ao lado do `settings.ini` (`crates/larp-hle/src/runtime.rs:118-128`). Antes de cada rodada, a função `Restore-Tentativa` devolve exatamente esta referência: o save é sempre o mesmo.
@@ -361,7 +360,7 @@ O manifesto de pipelines tem uma identidade que inclui o executável, os shaders
 3. Confira que `P:\larp-bench\work\cache-<ref>\pipelines\blobs-*\warm-manifest-v1.bin` existe e copie a referência:
    ```powershell
    Get-ChildItem P:\larp-bench\work\cache-base\pipelines -Recurse -Filter warm-manifest-v1.bin
-   robocopy P:\larp-bench\work\cache-base P:\larp-bench\ref\cache-base /MIR
+   Copy-Espelho "$Bench\work\cache-base" "$Bench\ref\cache-base"   # para na falha e confere a cópia
    ```
 4. Rode **uma** vez com a referência restaurada (`Restore-Tentativa -Config base -Ref base`, depois `Start-Larp ...`) e confira no log `pipeline warm manifest: loaded, ... entries=<n>` (`manifest.rs:210`). Se aparecer `made under another build, driver or another setting ...` (`manifest.rs:214-218`), o ambiente da execução não é o do aquecimento: corrija e refaça a referência.
 
@@ -396,23 +395,82 @@ Se você joga com teclado e mouse, acrescente aqui as mesmas variáveis de contr
 **Bloco 2 — PowerShell normal, logo depois do bloco 1.** Define as funções do roteiro (só existem nesta janela; nada é instalado).
 
 ```powershell
+function Assert-Bancada {
+  # Só pastas descartáveis de bancada (work, ref), sem junção ou link no caminho nem dentro.
+  param([Parameter(Mandatory)][string]$Path)
+  $full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+  $dentro = $false
+  foreach ($raiz in "$Bench\work", "$Bench\ref") {
+    if ($full.StartsWith("$raiz\", [StringComparison]::OrdinalIgnoreCase)) { $dentro = $true }
+  }
+  if (-not $dentro) { throw "fora de $Bench\work e $Bench\ref: $full" }
+  $p = $full
+  while ($p.Length -gt 3) {
+    if ((Test-Path -LiteralPath $p) -and ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "junção ou link no caminho: $p" }
+    $p = Split-Path $p -Parent
+  }
+  if (Test-Path -LiteralPath $full) {
+    $j = Get-ChildItem -LiteralPath $full -Recurse -Force -Attributes ReparsePoint | Select-Object -First 1
+    if ($j) { throw "junção ou link dentro de ${full}: $($j.FullName)" }
+  }
+  $full
+}
+
+function Get-Conteudo {
+  param([Parameter(Mandatory)][string]$Path)
+  $f = @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force)
+  [pscustomobject]@{ Arquivos = $f.Count; Bytes = [long](($f | Measure-Object Length -Sum).Sum) }
+}
+
+function Copy-Espelho {
+  # robocopy /MIR que para na falha e confere a cópia (arquivos e bytes).
+  param([Parameter(Mandatory)][string]$De, [Parameter(Mandatory)][string]$Para)
+  if (-not (Test-Path -LiteralPath $De -PathType Container)) { throw "origem não existe: $De" }
+  $De = Assert-Bancada $De
+  $Para = Assert-Bancada $Para
+  robocopy $De $Para /MIR /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "robocopy $De -> $Para falhou ($LASTEXITCODE)" }
+  $a = Get-Conteudo $De; $b = Get-Conteudo $Para
+  if ($a.Arquivos -ne $b.Arquivos -or $a.Bytes -ne $b.Bytes) { throw "cópia incompleta: $De tem $($a.Arquivos) arquivos e $($a.Bytes) bytes; $Para tem $($b.Arquivos) e $($b.Bytes)" }
+  "copiado: $Para ($($b.Arquivos) arquivos, $($b.Bytes) bytes)"
+}
+
+function Remove-Bancada {
+  param([Parameter(Mandatory)][string]$Path)
+  $full = Assert-Bancada $Path
+  if (Test-Path -LiteralPath $full) { Remove-Item -LiteralPath $full -Recurse -Force }
+}
+
+function Assert-AreaNova {
+  # A partida comum começa sem cache, saves nem configurações anteriores.
+  param([Parameter(Mandatory)][string]$Ref)
+  foreach ($p in "$Bench\work", "$Bench\ref") {
+    if (Test-Path -LiteralPath $p) {
+      $item = Get-ChildItem -LiteralPath $p -Force | Select-Object -First 1
+      if ($item) { throw "$p não está vazia ($($item.Name)). Renomeie work e ref (não apague) e rode de novo" }
+    }
+  }
+  New-Item -ItemType Directory -Force "$Bench\work\data", "$Bench\work\cache-$Ref", "$Bench\ref" | Out-Null
+  "área nova: work\data e work\cache-$Ref vazias"
+}
+
 function Restore-Tentativa {
-  param([Parameter(Mandatory)][string]$Config, [Parameter(Mandatory)][string]$Ref, [switch]$Frio)
-  robocopy "$Bench\ref\data" "$Bench\work\data" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
-  if ($LASTEXITCODE -ge 8) { throw "robocopy dos dados falhou ($LASTEXITCODE)" }
+  param([Parameter(Mandatory)][string]$Config, [Parameter(Mandatory)][string]$Ref, [string]$Origem = $Ref, [switch]$Frio)
+  Copy-Espelho "$Bench\ref\data" "$Bench\work\data"
   Copy-Item "$Bench\config\$Config\settings.ini" "$Bench\work\data\$TitleId\settings.ini" -Force
   Remove-Item "$Bench\work\data\$TitleId\menu_style.ini" -ErrorAction SilentlyContinue
   $cache = "$Bench\work\cache-$Ref"
   if ($Frio) {
-    if (Test-Path $cache) { Remove-Item $cache -Recurse -Force }
+    Remove-Bancada $cache
     New-Item -ItemType Directory $cache | Out-Null
   } else {
-    robocopy "$Bench\ref\cache-$Ref" $cache /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "robocopy do cache falhou ($LASTEXITCODE)" }
+    $m = Get-ChildItem "$Bench\ref\cache-$Origem\pipelines" -Recurse -Filter warm-manifest-v1.bin -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $m) { throw "referência sem warm-manifest-v1.bin: $Bench\ref\cache-$Origem" }
+    Copy-Espelho "$Bench\ref\cache-$Origem" $cache
   }
   New-Item -ItemType Directory -Force "$Pkg\logs" | Out-Null
   Get-ChildItem "$Pkg\logs" -File | Remove-Item
-  "restaurado: config=$Config ref=$Ref frio=$Frio"
+  "restaurado: config=$Config ref=$Ref origem=$Origem frio=$Frio"
 }
 
 function Start-Larp {
@@ -456,6 +514,9 @@ function Show-Conferencia {
     Select-String -LiteralPath $Log -SimpleMatch -Pattern $itens[$nome] | Select-Object -First 5 | ForEach-Object { "  $($_.LineNumber): $($_.Line)" }
   }
   "== recusas do pager (linhas): " + @(Select-String -LiteralPath $Log -SimpleMatch -Pattern "for the title's budget and").Count
+  $mk = @(Select-String -LiteralPath $Log -Pattern '\(([1-9]\d*) being made\)')
+  "== linhas periódicas com pipelines sendo feitos: $($mk.Count) (confira o horário contra a janela medida)"
+  $mk | Select-Object -First 3 | ForEach-Object { "  $($_.LineNumber): $($_.Line)" }
 }
 
 function Save-Tentativa {
@@ -616,7 +677,8 @@ Usa as tentativas de A1 nos cenários **A, C, D e E** (FG desligada, sem limitad
 | `the title's upscaler context made` | `runs=<provider>`, exceto no braço `r0` | `runs=?`: inconclusiva |
 | `FSR: overriding upscaler version` | só no braço `fsr31` | ausente em `fsr31`: pare A3 |
 | `(--card-budget)` / `pool budget lowered` | conforme o braço (§6) | inválida |
-| `every queued one is made` | uma vez por execução | anote |
+| `every queued one is made` | uma vez por execução; anote `created_without_blob` e `shader_cache_misses` (`make.rs:2026-2041`) | valores muito diferentes entre braços com referência aquecida: confira a referência |
+| `(N being made)` na linha periódica, N > 0 (`host.rs:15230-15236`) | nenhuma dentro da janela medida, em B–E | compilação no trecho: inválida para FPS; se só um braço compila, refaça a referência dele |
 | `commit headroom fell below 4 GiB`, `session watch: frames wait for the GPU` | podem aparecer: são dados, não erros | anote o horário |
 | `device removed`, `panicked` | nenhuma | crash: A6 |
 
