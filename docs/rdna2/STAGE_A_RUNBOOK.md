@@ -215,20 +215,24 @@ New-Item -ItemType Directory -Force P:\larp-bench\tools, P:\larp-bench\pkg\bin\D
    git -C P:\larp-build\rc4-src status --porcelain   # tem de sair vazio
    ```
    O `zip-logs` procura `logs\` na pasta **acima** de `bin\` (`apps/larp/src/ziplogs.rs:629-632`), por isso o exe fica em `pkg\bin\`.
+**Pacote limpo.** `pkg\bin\D3D12\` e `pkg\bin\fsr\` começam vazias e recebem só os arquivos abaixo. Se já tiverem algo (de uma tentativa anterior), não misture: renomeie `P:\larp-bench\pkg` (por exemplo, `pkg-antigo-1`), recrie as pastas de §2.1 e recomece por este passo. Cada download vai para uma pasta **nova e vazia** em `P:\larp-bench\dl\`.
+
 2. **Agility SDK 1.620** (Microsoft, nuget.org). Baixe no navegador `https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.620.2` para `P:\larp-bench\dl\agility\` e extraia só as duas DLLs (`apps/larp/src/agility.rs:11-13`):
    ```powershell
    $n = Get-ChildItem P:\larp-bench\dl\agility\*.nupkg | Select-Object -First 1
    Copy-Item $n.FullName P:\larp-bench\dl\agility\pkg.zip
-   Expand-Archive P:\larp-bench\dl\agility\pkg.zip P:\larp-bench\dl\agility\x -Force
+   Expand-Archive P:\larp-bench\dl\agility\pkg.zip P:\larp-bench\dl\agility\x   # falha se x já existir: use uma pasta nova
    Copy-Item P:\larp-bench\dl\agility\x\build\native\bin\x64\D3D12Core.dll, P:\larp-bench\dl\agility\x\build\native\bin\x64\d3d12SDKLayers.dll P:\larp-bench\pkg\bin\D3D12\
    Get-ChildItem P:\larp-bench\pkg\bin\D3D12\*.dll | ForEach-Object { $_.Name; $_.VersionInfo.FileVersion; (Get-FileHash $_.FullName).Hash; (Get-AuthenticodeSignature $_.FullName).Status }
    ```
-   A versão do `D3D12Core.dll` tem de ser `1.620.x`; a assinatura, `Valid`.
+   A versão do `D3D12Core.dll` tem de ser `1.620.x`; a assinatura, `Valid`, da Microsoft (conferida no passo 3 por `Test-PacoteDll`).
 3. **Runtime do FSR** (AMD, oficial). Use o FSR SDK **v2.4.0** (`https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0`; as notas da versão listam FSR Upscaling 4.1.2 com suporte às RX 6000 e FSR 3.1.6). Baixe pelo navegador, da pasta `Kits/FidelityFX/signedbin` da tag `v2.4.0`, os três arquivos `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` e `amd_fidelityfx_framegeneration_dx12.dll` (botão *Download raw file*) para `P:\larp-bench\dl\fsr\`, e copie-os para `P:\larp-bench\pkg\bin\fsr\` (pasta padrão, `docs/environment-variables.md:97`).
+   Depois, cole os blocos 1 e 2 de §3 (o `<id>` ainda pode ficar como está) e confira o pacote inteiro:
    ```powershell
-   Get-ChildItem P:\larp-bench\pkg\bin\fsr\*.dll | ForEach-Object { $_.Name; $_.VersionInfo.FileVersion; (Get-FileHash $_.FullName).Hash; (Get-AuthenticodeSignature $_.FullName).SignerCertificate.Subject }
+   Test-PacoteDll
+   Get-FileHash P:\larp-bench\pkg\bin\D3D12\*.dll, P:\larp-bench\pkg\bin\fsr\*.dll -Algorithm SHA256 | Format-Table Hash, Path -AutoSize
    ```
-   O assinante tem de ser a AMD. **O mesmo runtime vale para toda a etapa A.** Se usar outro runtime oficial, registre versão e hashes e não troque mais.
+   `Test-PacoteDll` (bloco 2) **para com erro** se faltar uma das cinco DLLs, se houver qualquer outra DLL em `pkg\bin\` ou arquivo estranho em `D3D12\`/`fsr\`, se houver junção, se a assinatura de alguma não for `Valid` ou se o editor não for o esperado: Microsoft (`CN=Microsoft Corporation, ... O=Microsoft Corporation`) para as do Agility e AMD (`CN=Advanced Micro Devices, O=Advanced Micro Devices`, como no `amd_fidelityfx_loader_dx12.dll` da v2.4.0, certificado emitido pela Sectigo) para as do FSR. Uma DLL de driver assinada pelo `Microsoft Windows Hardware Compatibility Publisher` não passa como Agility. `SignerCertificate.Subject` sozinho não basta: ele mostra o certificado apresentado mesmo quando a validação falha. `Start-Larp` chama `Test-PacoteDll` antes de toda execução. **O mesmo runtime vale para toda a etapa A.** Se usar outro runtime oficial, registre versão e hashes e não troque mais.
 4. **Shaders de substituição.** O roteiro usa `LARP_SHADER_REPLACE=P:\larp-build\rc4-src\target\shader-replace` (BUILD_GUIDE §3). Registre o inventário uma vez (comando de BENCHMARKS §1), salvando em `P:\larp-bench\shader-replace.sha256.txt`.
 
 ### 2.3 PresentMon 2.3.1
@@ -274,6 +278,7 @@ No início de **cada** sessão, depois de colar o bloco 1 de §3 (ele define `$O
   powercfg /getactivescheme
   'HwSchMode (2 = HAGS ligado): ' + (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -ErrorAction SilentlyContinue).HwSchMode
   'PresentMon: ' + (Get-FileHash P:\larp-bench\tools\PresentMon-2.3.1-x64.exe).Hash
+  'DLLs (assinatura e editor):'; Test-PacoteDll
 } | Out-File -Encoding utf8 "$Out\ambiente.txt"
 ```
 
@@ -473,9 +478,45 @@ function Restore-Tentativa {
   "restaurado: config=$Config ref=$Ref origem=$Origem frio=$Frio"
 }
 
+function Test-PacoteDll {
+  # Pacote limpo: em bin\ só estas DLLs (nenhuma outra, em nenhuma subpasta),
+  # cada uma com assinatura Valid do editor esperado. Falha = não execute.
+  # Editor = CN e O do certificado. Microsoft Windows Hardware Compatibility Publisher (drivers) não serve.
+  $ms = 'Microsoft Corporation'
+  $amd = 'Advanced Micro Devices(, Inc\.)?'
+  $esperado = [ordered]@{
+    'D3D12\D3D12Core.dll'                         = $ms
+    'D3D12\d3d12SDKLayers.dll'                    = $ms
+    'fsr\amd_fidelityfx_loader_dx12.dll'          = $amd
+    'fsr\amd_fidelityfx_upscaler_dx12.dll'        = $amd
+    'fsr\amd_fidelityfx_framegeneration_dx12.dll' = $amd
+  }
+  $bin = "$Pkg\bin"
+  $j = Get-ChildItem -LiteralPath $bin -Recurse -Force -Attributes ReparsePoint | Select-Object -First 1
+  if ($j) { throw "junção ou link em ${bin}: $($j.FullName)" }
+  $dlls = @(Get-ChildItem -LiteralPath $bin -Recurse -File -Force | Where-Object { $_.Extension -ieq '.dll' } |
+    ForEach-Object { $_.FullName.Substring($bin.Length + 1) })
+  $extras = @($dlls | Where-Object { -not $esperado.Contains($_) })
+  if ($extras.Count) { throw "DLLs fora do esperado em ${bin}: $($extras -join ', ')" }
+  foreach ($d in 'D3D12', 'fsr') {
+    $outros = @(Get-ChildItem -LiteralPath "$bin\$d" -Force | Where-Object { $_.Extension -ine '.dll' })
+    if ($outros.Count) { throw "arquivos fora do esperado em $bin\${d}: $($outros.Name -join ', ')" }
+  }
+  foreach ($rel in $esperado.Keys) {
+    $f = Join-Path $bin $rel
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "falta $f" }
+    $sig = Get-AuthenticodeSignature -LiteralPath $f
+    if ($sig.Status -ne 'Valid') { throw "${rel}: assinatura $($sig.Status) ($($sig.StatusMessage))" }
+    $subj = $sig.SignerCertificate.Subject
+    if ($subj -notmatch "(^|, )CN=$($esperado[$rel])(,|$)" -or $subj -notmatch "(^|, )O=$($esperado[$rel])(,|$)") { throw "${rel}: editor inesperado ($($sig.SignerCertificate.Subject))" }
+    '{0}  {1}  {2}  {3}' -f $rel, (Get-Item -LiteralPath $f).VersionInfo.FileVersion, $sig.Status, $sig.SignerCertificate.Subject
+  }
+}
+
 function Start-Larp {
   param([Parameter(Mandatory)][string]$Stem, [Parameter(Mandatory)][string]$Ref,
         [string]$Opcoes = '--console series-s', [hashtable]$Vars = @{})
+  $null = Test-PacoteDll   # para aqui se o pacote não estiver limpo e assinado (§2.2)
   $env:LARP_CACHE_DIR = "$Bench\work\cache-$Ref"
   foreach ($k in $Vars.Keys) { Set-Item -LiteralPath "Env:$k" -Value $Vars[$k] }
   try {
