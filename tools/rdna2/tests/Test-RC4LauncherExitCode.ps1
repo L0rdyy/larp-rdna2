@@ -41,6 +41,22 @@ try {
     $guard = [array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($l) $l -like 'if ($null -eq $meta.ExitCode) { throw*' })
     $firstSave = [array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($l) $l -like 'if ($Mode -eq ''Seed'' -and $meta.ExitCode -eq 0)*' })
     Assert-That ($read -ge 0 -and $guard -gt $read -and $guard -lt $firstSave) 'script trata ExitCode nulo como erro explícito antes de salvar referências'
+    $preserve = [array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($l) $l -like 'Copy-Tree $data (Join-Path $out*' })
+    $reset = [array]::IndexOf([string[]]$lines, 'Reset-Work $data')
+    Assert-That ($preserve -ge 0 -and $preserve -lt $reset) 'Seed preserva work\data antes do Reset-Work'
+
+    # Copy-Tree, usado na preservação, copia saves aninhados sem perder arquivos.
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $scriptPath), [ref]$null, [ref]$null)
+    foreach ($name in 'Assert-NoLink','Assert-Tree','Copy-Tree') {
+        $fn = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
+        . ([scriptblock]::Create($fn.Extent.Text))
+    }
+    $src = Join-Path $root 'data\0123abcd\saves'
+    New-Item -ItemType Directory -Path $src | Out-Null
+    'save' | Set-Content -LiteralPath (Join-Path $src 'slot1.sav')
+    $dst = Join-Path $root 'preparation\Seed-x\work-data-anterior'
+    Copy-Tree (Join-Path $root 'data') $dst
+    Assert-That (Test-Path -LiteralPath (Join-Path $dst '0123abcd\saves\slot1.sav')) 'Copy-Tree preserva os saves da sessão anterior'
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }

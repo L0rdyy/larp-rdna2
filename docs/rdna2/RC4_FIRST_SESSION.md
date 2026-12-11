@@ -43,7 +43,7 @@ Quando estiver pronto para **iniciar o jogo**, execute:
 .\Invoke-RC4Benchmark.ps1 -Mode Seed -GameExe $GameExe
 ```
 
-Crie um save no começo de uma área movimentada. Defina um trajeto de **65 s a pé + 60 s de carro** e anote os pontos de início, troca e fim. Saia pelo menu para o script salvar a referência. Se já houver uma referência de saves criada para esta sessão, pule o `Seed`.
+Crie um save no começo de uma área movimentada. Defina um trajeto de **65 s a pé + 60 s de carro** e anote os pontos de início, troca e fim. Saia pelo menu para o script salvar a referência. Se já houver uma referência de saves criada para esta sessão, pule o `Seed`. Se um `Seed` anterior terminou sem salvar a referência, o próximo copia o conteúdo antigo de `work\data` para `work-data-anterior`, dentro da nova pasta em `P:\larp-bench\preparation`, antes de limpá-lo.
 
 ## 3. Aquecer cada braço e medir
 

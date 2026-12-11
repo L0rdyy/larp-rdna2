@@ -149,6 +149,12 @@ try {
     New-Item -ItemType Directory -Force -Path $parent | Out-Null
     New-Item -ItemType Directory -Path $out | Out-Null
 
+    if ($Mode -eq 'Seed' -and (Test-Path -LiteralPath $data -PathType Container) -and
+        (Get-ChildItem -LiteralPath $data -Recurse -File -Force | Select-Object -First 1)) {
+        # Seed anterior sem referência salva: preserva work\data antes de limpá-lo.
+        Copy-Tree $data (Join-Path $out 'work-data-anterior')
+        Write-Host "Conteúdo anterior de work\data preservado em $(Join-Path $out 'work-data-anterior')"
+    }
     Reset-Work $data
     Reset-Work $cache
     if ($Mode -ne 'Seed') { Copy-Tree $dataRef $data }
