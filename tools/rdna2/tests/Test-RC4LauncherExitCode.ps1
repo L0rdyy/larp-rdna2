@@ -57,6 +57,44 @@ try {
     $dst = Join-Path $root 'preparation\Seed-x\work-data-anterior'
     Copy-Tree (Join-Path $root 'data') $dst
     Assert-That (Test-Path -LiteralPath (Join-Path $dst '0123abcd\saves\slot1.sav')) 'Copy-Tree preserva os saves da sessão anterior'
+
+    # Executa o bloco real do Seed contra junctions fictícias no diretório temporário.
+    $seedBlock = $ast.Find({ param($n) $n -is [Management.Automation.Language.IfStatementAst] -and
+        $n.Clauses[0].Item1.Extent.Text -eq '$Mode -eq ''Seed''' -and $n.Extent.Text -match 'Copy-Tree \$data' }, $true)
+    Assert-That ($null -ne $seedBlock) 'bloco de preservação do Seed encontrado no script'
+    $seedCode = [scriptblock]::Create($seedBlock.Extent.Text)
+    $script:listed = @()
+    function Get-ChildItem { [CmdletBinding()] param([string]$LiteralPath, [switch]$Recurse, [switch]$Force, [switch]$File, [switch]$Directory, [string]$Filter, $Attributes) $script:listed += [string]$PSBoundParameters['LiteralPath']; Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters }
+    function Invoke-Seed([string]$Data, [string]$Out) {
+        $Mode = 'Seed'; $data = $Data; $out = $Out; $script:listed = @()
+        try { & $seedCode | Out-Null; '' } catch { $_.Exception.Message }
+    }
+    $outside = Join-Path $root 'fora-da-bancada'
+    New-Item -ItemType Directory -Path (Join-Path $outside 'segredo') | Out-Null
+    'x' | Set-Content -LiteralPath (Join-Path $outside 'segredo\arquivo.txt')
+    $junction = Join-Path $root 'work-junction\data'
+    New-Item -ItemType Directory -Path (Split-Path $junction) | Out-Null
+    New-Item -ItemType Junction -Path $junction -Target $outside | Out-Null
+    $out1 = Join-Path $root 'prep-1'
+    $err = Invoke-Seed $junction $out1
+    Assert-That ($err -like 'Link no caminho*') 'Seed rejeita work\data que é junction'
+    Assert-That (-not ($script:listed -contains $junction)) 'Seed não enumera o alvo da junction antes de rejeitar'
+    Assert-That (-not (Test-Path -LiteralPath (Join-Path $out1 'work-data-anterior'))) 'Seed não copia o alvo da junction'
+
+    $nested = Join-Path $root 'work-nested\data'
+    New-Item -ItemType Directory -Path $nested | Out-Null
+    New-Item -ItemType Junction -Path (Join-Path $nested 'link') -Target $outside | Out-Null
+    $out2 = Join-Path $root 'prep-2'
+    $err = Invoke-Seed $nested $out2
+    Assert-That ($err -like 'Link na árvore*') 'Seed rejeita junction dentro de work\data'
+    Assert-That (-not (Test-Path -LiteralPath (Join-Path $out2 'work-data-anterior'))) 'Seed não copia árvore com junction'
+
+    $emptyDirs = Join-Path $root 'work-empty\data'
+    New-Item -ItemType Directory -Path (Join-Path $emptyDirs '0123abcd\saves') | Out-Null
+    $out3 = Join-Path $root 'prep-3'
+    $err = Invoke-Seed $emptyDirs $out3
+    Assert-That ($err -eq '' -and (Test-Path -LiteralPath (Join-Path $out3 'work-data-anterior\0123abcd\saves') -PathType Container)) 'Seed preserva work\data só com subpastas vazias'
+    [IO.Directory]::Delete($junction); [IO.Directory]::Delete((Join-Path $nested 'link'))
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
