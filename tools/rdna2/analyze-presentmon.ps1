@@ -112,7 +112,7 @@ function ConvertTo-Ms([string] $Text, [string] $File, [int] $Line, [string] $Col
 }
 
 function ConvertTo-Offset([string] $Text) {
-    if ($Text -notmatch '^(?<s>[+-])(?<h>\d{2}):?(?<m>\d{2})$') { throw "-CaptureUtcOffset '$Text': use +hh:mm ou -hh:mm, por exemplo -03:00" }
+    if ($Text -notmatch '^(?<s>[+-])(?<h>\d{2}):?(?<m>[0-5]\d)$') { throw "-CaptureUtcOffset '$Text': use +hh:mm ou -hh:mm, por exemplo -03:00" }
     $ts = New-Object TimeSpan ([int]$Matches['h']), ([int]$Matches['m']), 0
     if ($ts.TotalHours -gt 14) { throw "-CaptureUtcOffset '$Text': fora de -14:00 a +14:00" }
     if ($Matches['s'] -eq '-') { $ts = $ts.Negate() }
@@ -186,7 +186,8 @@ function Get-Seconds($Start, $End) {
 $ResultColumns = 'Arquivo', 'Ensaio', 'Cenario', 'Braco', 'Tentativa', 'Valida', 'Invalida', 'Erro',
     'Linhas', 'SwapChains', 'SwapChain', 'PresentMode', 'AllowsTearing', 'SyncInterval',
     'FpsApresentacao', 'NApresentacao', 'FpsExibido', 'NExibido', 'PctDescartados', 'Low1', 'Low01',
-    'P95ms', 'P99ms', 'Trav100', 'Trav250', 'Trav100PorMin', 'Trav250PorMin', 'JanelaS', 'JanelaFonte', 'Avisos'
+    'P95ms', 'P99ms', 'Trav100', 'Trav250', 'Trav100PorMin', 'Trav250PorMin', 'JanelaS', 'JanelaFonte',
+    'PrimeiroPresentUtc', 'UltimoPresentUtc', 'Avisos'
 
 function New-Result([string] $File) {
     $o = [ordered]@{}
@@ -335,6 +336,10 @@ function Measure-PresentMonFile([string] $File, $Offset) {
     $o.Trav250PorMin = & $perMin $over250
     $o.JanelaS = Get-Round $window 3
     $o.JanelaFonte = $windowFrom
+    if ($isDateTime) {
+        $o.PrimeiroPresentUtc = $times[0].UtcDateTime.ToString('o', $Inv)
+        $o.UltimoPresentUtc = $times[$times.Count - 1].UtcDateTime.ToString('o', $Inv)
+    }
     $o.Invalida = $invalid -join '; '
     $o.Avisos = $warnings -join '; '
     return $o

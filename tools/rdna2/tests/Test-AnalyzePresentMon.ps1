@@ -111,6 +111,9 @@ try {
     Assert-Near 'date_time NExibido' $d.NExibido 2 0
     Assert-Near 'date_time FpsExibido' $d.FpsExibido 10
     Assert-Near 'date_time JanelaS' $d.JanelaS 0.25
+    Assert-True 'date_time limites observados em UTC' (
+        $d.PrimeiroPresentUtc -eq '2026-12-11T12:00:00.1000000Z' -and
+        $d.UltimoPresentUtc -eq '2026-12-11T12:00:00.3000000Z')
     $d = & $Script $dt -From '2026-12-11 21:00:00.150' -Until '2026-12-11T09:00:00.450-03:00' -CaptureUtcOffset '+09:00'
     Assert-Near 'date_time Linhas (sem fuso e com -03:00)' $d.Linhas 3 0
     Assert-Near 'date_time JanelaS (sem fuso e com -03:00)' $d.JanelaS 0.3
@@ -122,6 +125,18 @@ try {
     $threw = $false
     try { & $Script $dt -CaptureUtcOffset '3h' | Out-Null } catch { $threw = $_.Exception.Message -like '*+hh:mm*' }
     Assert-True '-CaptureUtcOffset malformado recusado' $threw
+    $threw = $false
+    try { & $Script $dt -CaptureUtcOffset '+03:99' | Out-Null } catch { $threw = $_.Exception.Message -like '*+hh:mm*' }
+    Assert-True '-CaptureUtcOffset com minutos fora da faixa recusado' $threw
+
+    $negativeOffset = Join-Path $Tmp 'captura -03.csv'
+    [IO.File]::WriteAllLines($negativeOffset, @($lines | ForEach-Object { $_.Replace('21:00:00.', '09:00:00.') }))
+    $nativeResult = Join-Path $Tmp 'resultado -03.csv'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Script $negativeOffset -Until '2026-12-11T12:00:00.350Z' '-CaptureUtcOffset:-03:00' -OutCsv $nativeResult | Out-Null
+    Assert-Near 'powershell.exe -File aceita offset negativo' $LASTEXITCODE 0 0
+    $nativeRow = Import-Csv -LiteralPath $nativeResult
+    Assert-Near 'powershell.exe -File recorta três linhas' $nativeRow.Linhas 3 0
+    Assert-True 'powershell.exe -File registra o fim em UTC' ($nativeRow.UltimoPresentUtc -eq '2026-12-11T12:00:00.3000000Z')
 
     # --- 5. Esquema --v2_metrics é recusado (erro do arquivo, sem abortar) ---
     $v2 = Join-Path $Tmp 'v2.csv'
