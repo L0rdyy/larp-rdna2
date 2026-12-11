@@ -10,29 +10,35 @@ Toda referência `arquivo:linha` é da RC4.
 
 ## Trilha mínima (comece por aqui)
 
-O roteiro completo (§0–§11) leva cerca de 24 h 45 min. Esta trilha responde **primeiro** à pergunta P0: *por que ligar o upscaling derruba o jogo para 7–8 FPS?* Ela cabe em **1 ou 2 sessões, cerca de 4 h 15 min no total**, com uma única partida a frio. Combina o mínimo válido de três ensaios num cenário só:
+O roteiro completo (§0–§11) leva cerca de 24 h 45 min. Esta trilha trata **primeiro** da pergunta P0 (*por que ligar o upscaling derruba o jogo para 7–8 FPS?*): verifica se a queda **se reproduz** e, se reproduzir, aponta o **próximo ensaio**; ela não demonstra a causa (TM.4, TM.5). Cabe em **1 ou 2 sessões, cerca de 4 h 15 min no total**, com uma única partida a frio. Combina o mínimo válido de três ensaios num cenário só:
 
 - **A1:** linha de base no cenário C (área movimentada, o mais representativo do jogo normal);
 - **A2:** upscaler do layer desligado × FSR;
-- **A3:** FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`.
+- **A3:** FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=3.1.x` efetivo.
 
 O braço `base` é ao mesmo tempo a linha de base do A1, o braço R1 do A2 e o braço automático do A3. Por isso bastam **três braços**.
 
 ### TM.1 Decisões pendentes (responda numa linha antes de começar)
 
+Primeiro, **anote as condições em que você viu os 7–8 FPS**, até onde lembrar: console, resolução, upscaler e escala do upscaler, cap de FPS, geração de quadros (FG), runtime do FSR (versão da pasta `fsr\`, se foi o oficial da AMD) e versão do larp. Cada condição **conhecida é mantida** nos três braços. Uma condição desconhecida recebe o padrão da tabela, e a trilha passa a testar esse padrão, não necessariamente o que você viu: o relatório diz qual foi o caso.
+
 | Escolha | Justificativa | Alternativa | Recomendação |
 |---|---|---|---|
-| **Console Series S na base** | Recomendação do upstream para 8 GB (`docs/recommended-settings.md:37`). Sem `--console`, o programa usaria o console do menu ou Series X (`apps/larp/src/main.rs:150-153`) | Series X. O mesmo documento relata 2 a 12 FPS com Series X em placas de 8 GB, ou seja, a queda para 7–8 FPS pode ter vindo daí | **Use o console com que você viu os 7–8 FPS.** Se não lembrar, ou se foi Series S, use Series S; Series X fica para o A4 |
-| **`frame_rate = 240`** | O maior valor aceito pelo título (`crates/larp-game/src/settings.rs:386-396`): o limite do jogo não esconde o limite real. A sincronia com a tela fica registrada (`SyncInterval`) | Deixar a chave ausente (limite padrão do título, o que você usava ao jogar). Se esse padrão for baixo, ele achata as diferenças entre os braços | **240** |
+| **Console** | Sem `--console`, o programa usaria o console do menu ou Series X (`apps/larp/src/main.rs:150-153`). Series S é a recomendação do upstream para 8 GB (`docs/recommended-settings.md:37`) | Series X. O mesmo documento relata 2 a 12 FPS com Series X em placas de 8 GB, ou seja, a queda para 7–8 FPS pode ter vindo daí | **O console com que você viu os 7–8 FPS.** Se não souber, Series S; Series X fica para o A4 |
+| **Cap (`frame_rate`)** | O cap também define o **passo mínimo do relógio do jogo** (`crates/larp-game/src/settings.rs:386-396`): trocá-lo muda o que está sendo testado. `240` é o maior valor aceito e serve como cap alto comum, para o limite do jogo não esconder o limite real. A coluna `SyncInterval` do CSV registra o pedido de sincronia ao apresentar, que o driver pode não seguir | Deixar a chave ausente (padrão do título) | **O cap original, se souber.** Se não, **240**, como **condição do piloto** (anote que não é a do relato) |
+| **Escala do upscaler (`upscaler_mode`)** | Com a chave ausente, a RC4 usa **performance (0,5)** (`crates/larp-game/src/settings.rs:102`, `crates/larp-hle/src/settings.rs:456`). O `r0` (upscaler do título) renderiza a 2/3 da saída, então `base` × `r0` muda o provider **e** a escala | `quality` (0,667), próxima da escala do `r0` | **A escala original, se souber.** Se não, chave ausente (0,5). Em todo caso, anote a escala aplicada e o `max_render=` da linha do contexto (§7) |
+| **FG (`frame_generation`)** | Desligada: o FPS exibido mede quadros renderizados | A FG original, se estava ligada (anote; muda o que o FPS exibido conta) | **off**, salvo se a queda foi vista com FG ligada |
 | **`--card-budget 6144`** (só A4, fora desta trilha) | Cerca de 3/4 da placa: cria pressão sem sair do uso normal e reduz junto o orçamento automático de streaming (1/3 → cerca de 2048 MB) | 7168 (pressão menor) ou 5120 (maior, com risco de faltar memória para o streaming) | **6144**, decidir de vez só antes do A4 |
 | **`--stream-budget 3072`** (só A4, fora desta trilha) | Acima do automático de 8 GB (no máximo 1/3 de 8 GiB) e abaixo do orçamento do título, porque o layer só reduz (`crates/larp-gpu/src/pager.rs:179,227-228`) | 3584, mais perto do orçamento do título. Abaixo do automático não: pode encerrar o jogo (`docs/setup-and-quickstart.md:80`) | **3072** |
-| **FSR SDK v2.4.0** | Oficial da AMD. Oferece FSR 4.1.2 nas RX 6000 e FSR 3.1.6, então o A3 compara duas versões reais | O runtime com que você viu a queda, se for oficial da AMD e você souber a versão. Pacotes de terceiros, não | **v2.4.0.** Se a queda foi vista com outro runtime oficial, anote qual |
+| **Runtime do FSR** | O SDK v2.4.0 é oficial da AMD e oferece FSR 4.1.2 nas RX 6000 e FSR 3.1.6, então o A3 compara duas versões reais | O runtime oficial com que você viu a queda, se souber a versão: ele reproduz o relato. Pacotes de terceiros, não | **O runtime original, se oficial e conhecido.** Se não, **v2.4.0**, anotando que a troca muda o que está sendo testado |
 
-Responda copiando e ajustando esta linha (no PR ou para o coordenador):
+Responda copiando e ajustando esta linha (no PR ou para o coordenador). Marque cada valor como `original` (o do relato) ou `padrao` (escolha do piloto):
 
 ```text
-Decisões: console=series-s; frame_rate=240; card_budget=6144; stream_budget=3072; fsr=2.4.0
+Decisões: console=series-s (padrao); frame_rate=240 (padrao); upscaler_mode=ausente (padrao); fg=off (original); fsr=2.4.0 (padrao); card_budget=6144; stream_budget=3072
 ```
+
+Se TM.1 fixar um cap, uma escala ou uma FG originais, troque as chaves correspondentes em `config\base\settings.ini` e `config\r0\settings.ini` (§2.8) antes da preparação; as duas configurações só podem diferir em `upscaler`.
 
 ### TM.2 Desenho
 
@@ -40,7 +46,8 @@ Decisões: console=series-s; frame_rate=240; card_budget=6144; stream_budget=307
 |---|---|---|
 | Cenário | **C**, janela de 120 s (§5) | Une GPU, CPU e streaming, como no jogo normal. B (parado) isola melhor a GPU, mas não mostra pressão que só aparece com movimento |
 | Braços | `r0` (`upscaler = off`), `base` (`upscaler = fsr`), `fsr31` (`base` + `LARP_FSR_VERSION=3.1`) | Os três contrastes P0 com o menor número de braços |
-| Repetições | **3 tentativas válidas por braço** (9 no total), em quadrado latino: volta 1 `r0, base, fsr31`; volta 2 `base, fsr31, r0`; volta 3 `fsr31, r0, base` | Cada braço passa uma vez por cada posição, o que equilibra aquecimento da máquina e deriva ao longo da sessão. Com 3 contra 3, intervalos (mín–máx) **sem sobreposição** são o resultado mais extremo possível do teste de Mann-Whitney: p = 0,05 unilateral (1 em 20 combinações). Intervalos sobrepostos tornam o contraste **inconclusivo**: faça mais 2 tentativas por braço (n = 5), nada de concluir com 3 |
+| Repetições | **3 tentativas válidas por braço** (9 no total), em quadrado latino: volta 1 `r0, base, fsr31`; volta 2 `base, fsr31, r0`; volta 3 `fsr31, r0, base` | Cada braço passa uma vez por cada posição da volta, o que espalha aquecimento da máquina e deriva ao longo da sessão. **Limite:** a ordem é fixa, então o predecessor imediato se repete (`base` vem depois de `r0` em duas voltas, `fsr31` depois de `base`, `r0` depois de `fsr31`); um efeito de transição fica confundido com o braço |
+| Leitura | **Descritiva:** mediana e intervalo (mín–máx) por braço. Intervalos **sem sobreposição** = diferença observada neste piloto. Intervalos **sobrepostos** = **inconclusivo** (não "sem efeito"): faça mais 2 tentativas por braço (n = 5) | Não há teste de significância neste desenho: blocos com ordem fixa e decisão por qualquer uma de várias métricas não sustentam um p-valor. O resumo só conta as tentativas válidas (§11) |
 | Referências de cache | `base`, `r0` e `fsr31`, todas derivadas de **uma única** partida a frio (TM.3) | Uma partida a frio por referência custaria mais 1 h 30 min. Cada referência recebe o mesmo histórico (partida a frio + trajeto comum) mais uma passagem própria, com o ambiente do seu braço, então os três braços ficam no mesmo estado. O manifesto fica ligado, como no protocolo |
 | Nome dos arquivos | `<data>_A0_C_<braço>_r<n>` (`A0` = trilha mínima) | Mantém o padrão do analisador (§11) |
 
@@ -91,9 +98,9 @@ Reinicie, espere 2 min, cole os blocos 1–3 e gere o `ambiente.txt`. Faça as 9
 | `base` | `-Config base -Ref base` | `-Ref base -Opcoes '<console>'` |
 | `fsr31` | `-Config base -Ref fsr31` | `-Ref fsr31 -Opcoes '<console>' -Vars @{ LARP_FSR_VERSION = '3.1' }` |
 
-Captura: `Start-Captura -Stem '<data>_A0_C_<braço>_r<n>' -Segundos 120`. Tentativa inválida (§8) não conta: refaça-a no fim da volta, mantendo a ordem. Crash: siga A6 (§6).
+Captura: `Start-Captura -Stem '<data>_A0_C_<braço>_r<n>' -Segundos 120`. Tentativa inválida (§8) não conta: anote-a e refaça-a **logo em seguida, na mesma posição da volta**, antes do próximo braço, com o próximo `r<n>`; assim a ordem do quadrado latino não muda. Se o mesmo braço invalidar duas vezes seguidas, pare e avise o coordenador. Crash: siga A6 (§6).
 
-**Validação de cada tentativa** (`Show-Conferencia`, §7): manifesto `loaded` nos três braços; `r0` **sem** a linha `the title's upscaler context made`; `base` com `runs=<provider>`; `fsr31` com `FSR: overriding upscaler version (LARP_FSR_VERSION) ... selected=3.1.<x>` e um `runs=` **diferente** do `base`. Se o `fsr31` não mostrar a linha do override, ou mostrar o mesmo `runs=` do `base`, o contraste A3 é inconclusivo. Os contrastes A1 e A2 continuam valendo.
+**Validação de cada tentativa** (`Show-Conferencia`, §7): manifesto `loaded` nos três braços; `r0` **sem** a linha `the title's upscaler context made`; `base` com `runs=<provider>`; `fsr31` com `FSR: overriding upscaler version (LARP_FSR_VERSION) ... selected=3.1.<x>` **e** `runs=` com a versão 3.1.x, diferente do `runs=` do `base`. O `selected=` só confirma o pedido; o que rodou é o `runs=`. Anote o `runs=` e o `max_render=` de cada tentativa: eles têm de ser iguais em todas as tentativas do mesmo braço. Se o `fsr31` não mostrar a linha do override, não mostrar `runs=3.1.x` ou mostrar o mesmo `runs=` do `base`, o contraste A3 é inconclusivo. Os contrastes A1 e A2 continuam valendo.
 
 **Entrega:** como em §10, com a linha de decisões de TM.1 em `P:\larp-bench\<data>\decisoes.txt` (fora do `anotacoes.csv`, que precisa começar pelo cabeçalho de §9). Resumo por braço, só com as tentativas válidas (§11):
 
@@ -103,31 +110,48 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentm
 
 ### TM.4 O que cada resultado leva a fazer
 
-"Diferença" significa intervalos sem sobreposição (TM.2) no FPS exibido, no 1% low ou no P99. Para atribuir a causa, use o `play.log` de cada tentativa:
+A trilha responde a duas perguntas, nesta ordem:
 
-- **espera de GPU:** `<gpu> ms on the GPU` na linha periódica;
-- **CPU:** `<cpu> ms preparing`;
-- **VRAM:** linha `card memory`, com o uso próprio (LOCAL) contra o budget e o compartilhado (NON_LOCAL);
-- **colapso:** aviso `session watch: frames wait for the GPU ... times the run's best minute`.
+1. **Reprodução.** O FPS exibido do `base` (mediana e intervalo) fica na magnitude do relato, 7–8 FPS, com as condições de TM.1? É uma leitura **absoluta** do `base`, não um contraste. Se a magnitude não aparecer, não há queda para diagnosticar com estas condições.
+2. **Diagnóstico**, só se reproduziu: o que muda entre os braços.
 
-| Resultado | Leitura | Próximo passo |
+Regras de leitura:
+
+- "Diferença" = intervalos de FPS exibido sem sobreposição (TM.2). Sobreposição é **inconclusiva**.
+- Uma diferença **só de pacing** (1% low, P99, travamentos) com FPS exibido parecido **não reproduz** a queda para 7–8 FPS. Anote como achado separado.
+- `base` × `r0` muda o provider **e** a escala de renderização (2/3 no `r0` contra a escala de TM.1 no `base`). A diferença é do conjunto "upscaler do layer + escala", não do FSR isolado.
+- `base` × `fsr31` só indica efeito do **provider** se o `runs=` for conhecido (não `?`), **diferente** entre os braços e **igual** em todas as tentativas de cada braço, com `runs=3.1.x` efetivo no `fsr31`. O `selected=` da linha do override só confirma o pedido.
+- As linhas do `play.log` são **indícios**, não prova de causa exclusiva, e a falta delas não prova ausência de pressão:
+  - **espera de GPU:** `<gpu> ms on the GPU` na linha periódica;
+  - **CPU:** `<cpu> ms preparing`;
+  - **VRAM:** linha `card memory`, com o uso próprio (LOCAL) contra o budget e o compartilhado (NON_LOCAL);
+  - **colapso:** aviso `session watch: frames wait for the GPU ... times the run's best minute`.
+
+| Resultado | Leitura (vale para este piloto) | Próximo passo |
 |---|---|---|
-| `base` ≈ `r0` (sem diferença) | A queda **não se reproduz** com estas escolhas | Pare. P0.2/P0.3 voltam para revisão ([PHASE1_PROPOSAL](PHASE1_PROPOSAL.md) A2). Primeiro candidato: repetir a trilha com Series X, se a queda original foi vista nele. Depois, cenário D |
-| `base` < `r0` **e** `fsr31` ≈ `r0` (ou bem acima do `base`), com `runs=` diferentes e uso de VRAM sem encostar no budget | O **custo da versão do FSR** (provavelmente a 4.x) explica a queda | **Perfil**, sem código: recomendar `LARP_FSR_VERSION=3.1` no perfil RX 6600 (ROADMAP P1.3). Mudar o padrão por placa só com dados de mais placas |
-| `base` < `r0` **e** `fsr31` ≈ `base`, com uso próprio encostando no budget, NON_LOCAL subindo ou o aviso de colapso | **Pressão de VRAM** com o FSR ligado, independentemente da versão | **A4** (720p, Series X, `--card-budget`, `--stream-budget`) e depois B1–B3 da etapa B |
-| `base` < `r0` **e** `fsr31` ≈ `base`, sem sinal de pressão de VRAM, com a espera de GPU alta e estável | Custo do **caminho do upscaling** no layer, independente da versão e da memória | **A5/P0.4** no cenário C e investigação de `state.after_foreign` (ROADMAP P3.6). A4 tem prioridade menor |
-| Queda com o tempo de preparação (CPU) dominando e a espera de GPU baixa | Gargalo de **CPU/submissão** | ROADMAP **P2**, fora da Fase 1 |
-| `fsr31` entre `base` e `r0` | As duas causas contribuem | Perfil (FSR 3.1) **e** A4 |
+| `base` fora da magnitude do relato | A queda **não se reproduz** com estas condições | Pare. P0.2/P0.3 voltam para revisão ([PHASE1_PROPOSAL](PHASE1_PROPOSAL.md) A2). Repita a trilha com a condição original que ficou no padrão (console, cap, escala, runtime), se for conhecida. Depois, cenário D |
+| Reproduziu e `base` ≈ `r0` (sobrepostos) | A queda aparece com e sem o upscaler do layer: ele não é o candidato principal **neste** conjunto | **A4** (memória) e cenário D |
+| Reproduziu, `base` < `r0`, `fsr31` acima do `base` sem sobreposição, `runs=` válidos (regra acima) | Indício de efeito do **provider** (versão automática × 3.1.x) no conjunto testado | **Perfil**, sem código: recomendar `LARP_FSR_VERSION=3.1` no perfil RX 6600 (ROADMAP P1.3). Mudar o padrão por placa só com dados de mais placas |
+| Reproduziu, `base` < `r0`, `fsr31` entre `base` e `r0` | Benefício **parcial** do pin no piloto; não separa causas | Perfil (FSR 3.1) como hipótese **e** A4 |
+| Reproduziu, `base` < `r0`, `fsr31` ≈ `base`, com LOCAL perto do budget, NON_LOCAL subindo ou o aviso de colapso | Indícios de **pressão de VRAM** com o FSR ligado, nas duas versões | **A4** (720p, Series X, `--card-budget`, `--stream-budget`) e depois B1–B3 da etapa B |
+| Reproduziu, `base` < `r0`, `fsr31` ≈ `base`, sem esses indícios, espera de GPU alta e estável | Indício de custo do **caminho do upscaling** no layer, nas duas versões | **A5/P0.4** no cenário C e investigação de `state.after_foreign` (ROADMAP P3.6). A4 depois |
+| Reproduziu, com o tempo de preparação (CPU) dominando e a espera de GPU baixa | Indício de gargalo de **CPU/submissão** | ROADMAP **P2**, fora da Fase 1 |
+| `runs=` ausente, `?`, igual nos dois braços FSR ou sem `3.1.x` no `fsr31` | Contraste A3 **inconclusivo**; A1 e A2 continuam valendo | Confira o pacote `fsr\` (§2.2) e refaça só o `fsr31` |
 | Algum braço crasha mais | Estabilidade | **A6** com DRED (§6) e B6 |
+
+O relatório da trilha diz, para cada condição de TM.1, se ela foi a **original** ou o **padrão** do piloto.
 
 ### TM.5 O que esta trilha NÃO permite concluir
 
 - Nada sobre **partida a frio, PSO e RAM/commit**: os cenários A, D e E não são medidos, então A5 e B4/B5 ficam sem dados.
 - Nada sobre **streaming em direção rápida** (D) nem sobre **vazamentos e fragmentação** em sessão longa (E).
-- Nada sobre **quais fatores de memória** pesam: resolução, console e orçamentos (A4) não variam. Mesmo com sinais de pressão de VRAM, a trilha só aponta que o A4 é necessário.
+- Nada sobre **quais fatores de memória** pesam: resolução, console e orçamentos (A4) não variam. Mesmo com indícios de pressão de VRAM, a trilha só aponta que o A4 é necessário.
 - Nada sobre **outros cenários**: B e D podem se comportar diferente de C.
-- Nada sobre **diferenças pequenas**: com 3 tentativas, só diferenças maiores que a dispersão entre as tentativas aparecem. Intervalos sobrepostos não são "sem efeito", são inconclusivos.
-- Nada sobre **outras versões do FSR** além do automático e do 3.1.x, nem sobre **outros runtimes**.
+- Nada **estatístico**: não há p-valor. Os intervalos são descritivos, com 3 tentativas só diferenças maiores que a dispersão aparecem, e a ordem fixa deixa o predecessor de cada braço sistemático. Intervalos sobrepostos não são "sem efeito", são inconclusivos.
+- Nada sobre o **FSR isolado** no contraste `base` × `r0`: ele também muda a escala de renderização.
+- Nada sobre **causa exclusiva**: espera de GPU, NON_LOCAL e o aviso de colapso são indícios.
+- Nada sobre o **relato original** nas condições que ficaram no padrão do piloto (cap 240, escala padrão, runtime v2.4.0 no lugar de outro).
+- Nada sobre **outras versões do FSR** além da automática e da 3.1.x, nem sobre **outros runtimes**.
 - Nada sobre **reprodutibilidade**: uma sessão, uma máquina. O critério de aceite de BENCHMARKS §9 pede uma segunda sessão ou um segundo revisor.
 - Nenhuma **mudança de código** pode ser aceita com esta trilha. Ela só escolhe o próximo ensaio.
 

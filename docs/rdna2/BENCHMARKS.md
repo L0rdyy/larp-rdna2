@@ -122,11 +122,11 @@ Os ensaios P0.2–P0.4 mantêm o FSR ligado em todos os braços. Este par vem an
 | Igual nos dois braços | mesmo save, perfil (`console`), saída, FG **desligada**, cap, opções do título, mesmo runtime FSR presente | — |
 | Validação | `play.log` **sem** contexto de FSR | `runs=<provider>` presente (`fsr.rs:330-344`) |
 
-Registre a resolução interna efetiva de cada braço. A diferença de resolução interna faz parte do contraste, por isso o par reproduz o sintoma mas sozinho não identifica a causa. Use uma referência aquecida por braço (§3). Cenários: B e C, e também D se a hipótese de memória estiver em jogo.
+Registre a resolução interna efetiva de cada braço. A diferença de resolução interna faz parte do contraste, por isso o par reproduz o sintoma mas sozinho não identifica a causa. **Reproduzir** é uma leitura de magnitude absoluta: o FPS exibido de R1 na faixa do relato (7–8 FPS), nas condições originais quando conhecidas (console, cap, escala, FG, runtime); uma diferença só de pacing entre R0 e R1, com FPS exibido parecido, não reproduz a queda. Use uma referência aquecida por braço (§3). Cenários: B e C, e também D se a hipótese de memória estiver em jogo.
 
 ### 6.2 Ensaios do ROADMAP P0
 
-- **P0.2**: FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`, **com uma referência aquecida por braço**. Se os dois braços registrarem **o mesmo `runs=`**, o A/B de versões é **inconclusivo**, mesmo que o valor seja conhecido: a variável não mudou o que rodou.
+- **P0.2**: FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`, **com uma referência aquecida por braço**. Se os dois braços registrarem **o mesmo `runs=`**, o A/B de versões é **inconclusivo**, mesmo que o valor seja conhecido: a variável não mudou o que rodou. O braço pinado precisa mostrar `runs=` com a versão 3.1.x; o `selected=` da linha do override só confirma o pedido.
 - **P0.3**: um fator de pressão por vez; `--card-budget` em ensaio separado.
 - **P0.4**: atribuição do teto.
 
