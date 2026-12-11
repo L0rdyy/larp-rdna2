@@ -195,6 +195,8 @@ try {
     try {
         foreach ($key in $envSettings.Keys) { Set-Item -LiteralPath "Env:$key" -Value $envSettings[$key] }
         $launcher = Start-Process -FilePath $exe -ArgumentList (Join-Arguments $runArgs) -WorkingDirectory (Join-Path $bench 'pkg') -NoNewWindow -PassThru -RedirectStandardError (Join-Path $out 'play.log') -RedirectStandardOutput (Join-Path $out 'stdout.txt')
+        # PS 5.1: com -NoNewWindow/-Redirect*, ExitCode fica nulo se o handle não for aberto antes do fim do processo.
+        $launcherHandle = $launcher.Handle
     } finally {
         foreach ($key in $envSettings.Keys) { Remove-Item -LiteralPath "Env:$key" -ErrorAction SilentlyContinue }
         foreach ($key in $envBefore.Keys) { Set-Item -LiteralPath "Env:$key" -Value $envBefore[$key] }
@@ -206,6 +208,7 @@ try {
     $meta.ExitCode=$launcher.ExitCode
     if ($pm -and $pm.WaitForExit(10000)) { $meta.CaptureExit=$pm.ExitCode }
     $meta | ConvertTo-Json | Set-Content -LiteralPath $metaPath -Encoding UTF8
+    if ($null -eq $meta.ExitCode) { throw "larp.exe encerrou sem código de saída legível; sessão inválida. Consulte $out." }
 
     if ($Mode -eq 'Seed' -and $meta.ExitCode -eq 0) {
         $titles = @(Get-ChildItem -LiteralPath $data -Directory | Where-Object {
