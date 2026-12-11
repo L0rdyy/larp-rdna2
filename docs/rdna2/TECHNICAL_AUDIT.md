@@ -2,7 +2,7 @@
 
 Escopo: leitura do código-fonte do upstream na tag base. Nada foi executado contra o jogo. Todas as referências `arquivo:linha` são da tag `v1.3.1-amd-rc.4`. O que é **hipótese** está marcado como tal. Nenhum número de desempenho aqui foi medido por este fork: os números citados vêm do upstream (documentação, comentários, mensagens de commit, issues) ou de forks, com a fonte indicada e o contexto em que foram medidos.
 
-Revisão 2 (2026-12-11): corrigida conforme a revisão do Codex no PR #1 (SHA `c1308cc6`).
+Revisão 2 (2026-12-11): corrigida conforme a revisão do Codex no PR #1 (SHA `c1308cc6`). Revisão 3 (2026-12-11): disponibilidade do FSR qualificada (`e74f16ff`).
 
 Hardware-alvo: RX 6600 (RDNA 2, 28 CUs, 8 GB GDDR6 em barramento de 128 bits, 32 MB de Infinity Cache, interface PCIe 4.0 x8; [especificação da AMD](https://www.amd.com/en/products/graphics/desktops/radeon/6000-series/amd-radeon-rx-6600.html)), 16 GB de RAM, Windows 11. A máquina da Missão 1 tem Ryzen 5 5500 (Zen 3 "Cezanne", 6 núcleos/12 threads, 16 MB de L3, só PCIe 3.0). Se essa for a CPU-alvo, a RX 6600 roda em PCIe 3.0 x8, o que encarece tudo o que transborda da VRAM ou é enviado à placa a cada frame.
 
@@ -113,7 +113,7 @@ Workers de PSO: com 16 GB o padrão é 4 (`crates/larp-gpu/src/pipeline/make.rs:
 
 Caminho do código:
 - O título chama FidelityFX por 4 imports, que o larp substitui (`crates/larp-gpu/src/dlss.rs:1-45`). O título só escolhe o caminho FidelityFX no Series S; o larp desvia essa escolha (`dlss.rs:13-15`).
-- Upscaler padrão: DLSS se houver, senão FSR se existir `fsr\amd_fidelityfx_loader_dx12.dll`, senão o do título (`environment-variables.md:77,97`).
+- Upscaler padrão: DLSS se estiver pronto, senão FSR se estiver pronto, senão o do título (`dlss.rs:153-161`, `asked_upscaler`). **Ter o loader `fsr\amd_fidelityfx_loader_dx12.dll` não basta**: o FSR só conta como pronto se o runtime FidelityFX foi preparado **e** lista pelo menos um upscaler para o dispositivo (`fsr.rs:145-159`, `prepare`/`ready`; `dlss.rs:129-135`). Um upscaler pedido que não está pronto deixa o do título, e `status` diz por quê (`environment-variables.md:77,97` descreve o arquivo esperado).
 - Resolução interna: `dlss.rs:321-328` (`render_size`), escala padrão 0,5 (`dlss.rs:101`; `environment-variables.md:78`), grade de 16 px (`dlss.rs:124-127`). Com saída de 1080p e escala 0,5, dá **960×544**.
 - Dispatch FSR: `fsr.rs:418-500`. Transições em volta do dispatch (`:440-490`) e `state.after_foreign(list)` (`:493`). O layer passa os recursos host diretamente (`dlss.rs:1537-1570`). Entradas aliasadas passam por `crate::texture::alias` (`dlss.rs:1542`), **que pode gerar cópia**. O código do layer não diz nada sobre o que a DLL do FSR faz internamente.
 - **Seleção da versão de FSR**: a escolha efetiva acontece em `fsr::create` (`fsr.rs:260-346`). `LARP_FSR_VERSION` (`fsr.rs:278-296`) aceita o nome exato ou um prefixo seguido de ponto entre as versões que o runtime lista. Se não houver correspondência, a variável é **ignorada sem aviso**, e o log de override (`fsr.rs:287`) registra só o que foi pedido. O provider efetivo é consultado logo após a criação (`ffx::provider`, `crates/larp-gpu/src/ffx.rs:349-357`) e aparece no log como `runs=` na linha `"<nome>: the title's upscaler context made"` (`fsr.rs:330-344`). `runs=?` é inconclusivo. `fsr::version` (`fsr.rs:166-170`) só informa o que o último contexto rodou ou, sem contexto, a primeira versão listada. `LARP_FSR_VERSION` não está documentada em `docs/environment-variables.md`, que só traz `LARP_FSR_FG_VERSION`.

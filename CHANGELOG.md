@@ -2,6 +2,32 @@
 
 Mudanças deste fork em relação à base upstream. Formato inspirado em [Keep a Changelog](https://keepachangelog.com/). As mudanças do upstream estão nas release notes do próprio upstream.
 
+## [Não lançado] — Revisão 3 do PR #1 (2026-12-11)
+
+### Alterado (só documentação)
+- `BENCHMARKS.md`:
+  - **Manifesto warm:** uma referência aquecida por braço, porque `LARP_FSR_VERSION` entra na identidade do manifesto (`manifest.rs:54-98,587-603`). A alternativa é desligar o manifesto nos dois braços. O estado do manifesto passa a ser conferido no `play.log`.
+  - **Shaders de substituição:** inventário da árvore inteira, com variantes, `.views` e `.interface`.
+  - **Agility 1.620:** é a configuração do ensaio e passa a ser conferida (`agility.rs:26-51`).
+  - **Captura com PresentMon 2.3.1:** fórmulas em ms (`1000 × N / Σms`). O pacing usa `MsBetweenDisplayChange`; `MsBetweenPresents` fica como métrica de submissão. App × gerado é marcado como "indisponível" sem classificação confiável. A janela de A vai até o marcador de controle liberado. Os 5 s de B–E são adicionais (`--delay 5`). E tem duração única (50 min).
+  - **Estabilidade:** crashes contam como resultado de estabilidade por braço.
+  - **Novo par de reprodução** upscaler off × FSR (§6.1).
+- `ROADMAP.md`:
+  - novo P0.1b (reprodução do sintoma);
+  - P0.2 com uma referência aquecida por braço;
+  - Agility 1.620 tratado como configuração do ensaio.
+- `BUILD_GUIDE.md`:
+  - Agility tratado como configuração do ensaio;
+  - contagem dos shaders de substituição: 160 entradas na raiz, 247 arquivos na árvore, 176 `.dxil`;
+  - referência à seleção NVIDIA-only (`host.rs:3281-3292`) na falha `med3`.
+- `HANDOFF.md`:
+  - totais dos testes atribuídos a `cargo test --workspace --locked --no-fail-fast`;
+  - Agility tratado como configuração do ensaio.
+- `FORK_COMPARISON.md`:
+  - o método do grafo local passa a cobrir só o aura; o fork do Isidro aparece como não comparado;
+  - SHAs das pontas dos forks secundários registrados (coleta das 12:13:53 UTC).
+- `TECHNICAL_AUDIT.md`: o FSR só é padrão quando o runtime está pronto e oferece um upscaler (`fsr.rs:145-159`, `dlss.rs:129-135,153-161`); ter só o loader não basta.
+
 ## [Não lançado] — Missão 1b e revisão 2 do PR #1 (2026-12-11)
 
 ### Build e testes (nenhum código alterado)

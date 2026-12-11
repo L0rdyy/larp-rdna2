@@ -3,7 +3,7 @@
 Base: `v1.3.1-amd-rc.4` (`2554c234`). Hardware-alvo: RX 6600 8 GB, 16 GB de RAM, Windows 11 (a máquina da Missão 1 tem Ryzen 5 5500).
 Evidências: [docs/rdna2/TECHNICAL_AUDIT.md](docs/rdna2/TECHNICAL_AUDIT.md). Medição: [docs/rdna2/BENCHMARKS.md](docs/rdna2/BENCHMARKS.md).
 
-Revisão 2 (2026-12-11): ajustado conforme a revisão do Codex no PR #1.
+Revisão 2 (2026-12-11): ajustado conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): P0.1b (reprodução off × FSR), uma referência aquecida por braço no P0.2 e Agility 1.620 como configuração do ensaio.
 
 Regras para todos os itens:
 - Nenhum benefício aqui foi medido. Um item só sai de "proposto" com benchmark A/B na RX 6600 e revisão independente ([AGENTS-RDNA2.md](AGENTS-RDNA2.md)).
@@ -18,11 +18,17 @@ Prioridades: **P0** diagnóstico e reprodução, que bloqueiam o resto; **P1** m
 
 ### P0.1 Build reproduzível da base — **feito em 2026-12-11**
 - **Resultado**: `cargo build --release --locked -p larp` da tag base, sem alterações, exit 0, em 161 s. SHA-256 do `larp.exe`: `0d6f00101b8894d278f3053086c03633c3acb26ab3324b5d0e95881f41543e0a`. Detalhes em [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md).
-- **Próximo**: incluir no pacote de teste o Agility SDK (`D3D12Core.dll` 1.620), o runtime do FSR (versão e SHA-256 registrados) e `LARP_SHADER_REPLACE` apontando para os shaders compilados.
+- **Próximo**: montar o pacote de teste com a configuração do ensaio: Agility SDK `D3D12\D3D12Core.dll` 1.620 (a RC4 cai no runtime do Windows se a DLL faltar, ou pede a versão da DLL presente, `apps/larp/src/agility.rs:24-51`; conferir que o stderr não mostra `D3D12 runtime: asking Windows ...`), runtime do FSR (versão e SHA-256 registrados) e `LARP_SHADER_REPLACE` apontando para os shaders compilados.
+
+### P0.1b Reproduzir o sintoma: upscaler do layer off × FSR
+- **Justificativa**: o diagnóstico nasceu da queda para 7–8 FPS ao ligar o upscaling. Os ensaios P0.2–P0.4 mantêm o FSR ligado em todos os braços, então nenhum deles reproduz esse contraste.
+- **Ensaio**: [BENCHMARKS §6.1](docs/rdna2/BENCHMARKS.md). Braço R0 com `upscaler = off` (fica o upscaler do título, que renderiza a **dois terços** da saída, `crates/larp-game/src/settings.rs:399-405`; não é resolução nativa). Braço R1 com `upscaler = fsr`, validado por `runs=`. Mesmo save, perfil, saída, FG desligada e cap; resolução interna efetiva registrada nos dois; uma referência de cache aquecida por braço.
+- **Saída**: se a queda se reproduz e com que tamanho. Os ensaios P0.2–P0.4 **atribuem a causa**; este par só confirma o sintoma, porque a diferença de resolução interna faz parte do contraste.
+- **Riscos**: nenhum (medição).
 
 ### P0.2 Validar qual FSR roda e quanto custa (H2), sem mudar código
 - **Justificativa**: a versão é decidida na criação do contexto (`crates/larp-gpu/src/fsr.rs:260-346`). `LARP_FSR_VERSION` (`fsr.rs:278-296`) aceita o nome exato ou um prefixo seguido de ponto e é ignorada sem aviso se a versão não estiver listada. O relato ChekWL (RX 6600, 5600X, 32 GB, SDK 2.4.0) é indício, não prova, e a AMD declara suporte a FSR 4.1.2 nas RX 6000.
-- **Ensaio**: runtime do FSR fixo (versão e SHA-256 das DLLs); braço A sem a variável; braço B com `LARP_FSR_VERSION=3.1`. Cada braço é validado pela linha `the title's upscaler context made ... runs=<provider>` (`fsr.rs:330-344`); `runs=?` torna a rodada inconclusiva. Perfil, saída, escala e FG ficam iguais nos dois braços.
+- **Ensaio**: runtime do FSR fixo (versão e SHA-256 das DLLs); braço A sem a variável; braço B com `LARP_FSR_VERSION=3.1`. Cada braço é validado pela linha `the title's upscaler context made ... runs=<provider>` (`fsr.rs:330-344`); `runs=?` torna a rodada inconclusiva. Perfil, saída, escala e FG ficam iguais nos dois braços. `LARP_FSR_VERSION` entra na identidade do manifesto warm (`crates/larp-gpu/src/pipeline/manifest.rs:54-98,587-603`): prepare **uma referência de cache aquecida por braço**, com o mesmo procedimento, ou desligue o manifesto nos dois (`LARP_WARM_MANIFEST=0`), e confira o estado do manifesto no `play.log` ([BENCHMARKS §3](docs/rdna2/BENCHMARKS.md)).
 - **Benefício esperado**: saber se a versão do FSR explica parte da queda.
 - **Riscos**: nenhum no código.
 - **Rollback**: remover a variável, o que devolve a seleção automática.

@@ -40,7 +40,7 @@ Máquina usada nas Missões 1 e 1b: Windows 11 Home build 26300, **AMD Ryzen 5 5
 | MSVC (`link.exe`, `cl.exe`, `delayimp.lib`) | obrigatório: alvo msvc; o `cc` compila D3D12MA e mimalloc; `apps/larp/build.rs` liga com `delayimp.lib` | **Instalado** (autorizado): VS 2022 Build Tools em `P:\larp-tools\vsbt`, MSVC **14.44.35207** (`cl` 19.44.35230.0). Ambiente só por sessão (`vcvars64.bat` em cmd ou Developer PowerShell) |
 | Windows SDK 10 | obrigatório | **Instalado** (autorizado): **10.0.26100.9457** em `P:\larp-tools\WindowsKits` |
 | dxc | obrigatório: `apps/larp/build.rs` compila `shaders/replace/*.hlsl` (procura `DXC`, depois `C:\Program Files (x86)\Windows Kits`, depois o PATH) | **usado o do SDK**, 1.9.2602.17, via `DXC=` na sessão; dxc do GitHub 1.10.2611 em `P:\larp-tools\dxc` (alternativo, não usado) |
-| Agility SDK | só em runtime (`D3D12SDKVersion` 620) | não obtido (não foi preciso: o binário não foi executado) |
+| Agility SDK | só em runtime. Configuração do ensaio: `D3D12\D3D12Core.dll` 1.620 (sem ela a RC4 usa o runtime do Windows, `apps/larp/src/agility.rs:26-51`) | não obtido (não foi preciso: o binário não foi executado) |
 | fxc | não usado na build | irrelevante |
 | Python 3 | só para `tools/measure`, `tools/frame-report`, `tools/queue-report`; **não** exigido pela build | ausente (só o alias da Microsoft Store), não instalado |
 | git, gh | — | presentes (`gh` autenticado como L0rdyy) |
@@ -50,10 +50,10 @@ Versões, hashes e assinaturas dos instaladores, além do que ficou no C: (≈ 5
 
 ## 4. Estado da build e bloqueios
 
-**Build de referência feita** (2026-12-11): `cargo build --release --locked -p larp` em `2554c234`, exit 0, 161 s. `larp.exe` SHA-256 **`0d6f00101b8894d278f3053086c03633c3acb26ab3324b5d0e95881f41543e0a`** (20.803.072 bytes, em `P:\larp-build\target\release\`). `cargo test --workspace`: 1.547 aprovados, **1 falhou**, 58 ignorados. A falha é o teste de GPU `med3_bit2...` do caminho NVIDIA-only `LARP_HOST_FLOAT`, que roda no hardware AMD local; foi registrada e não corrigida. O teste do PR #376 passou. Detalhes em [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md) §4.
+**Build de referência feita** (2026-12-11): `cargo build --release --locked -p larp` em `2554c234`, exit 0, 161 s. `larp.exe` SHA-256 **`0d6f00101b8894d278f3053086c03633c3acb26ab3324b5d0e95881f41543e0a`** (20.803.072 bytes, em `P:\larp-build\target\release\`). `cargo test --workspace --locked --no-fail-fast`: 1.547 aprovados, **1 falhou**, 58 ignorados. A falha é o teste de GPU `med3_bit2...` do caminho NVIDIA-only `LARP_HOST_FLOAT`, que roda no hardware AMD local; foi registrada e não corrigida. O teste do PR #376 passou. Detalhes em [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md) §4.
 
 Bloqueios restantes:
-1. **Nenhuma medição de desempenho foi feita.** O binário não foi executado; executá-lo contra o jogo ainda não foi autorizado. Para a linha de base são necessários: o jogo do próprio usuário, o Agility SDK 1.620 (`D3D12\D3D12Core.dll`), o runtime do FSR (`fsr\`), o PresentMon e `LARP_SHADER_REPLACE=P:\larp-build\rc4-src\target\shader-replace`, porque o exe não fica na worktree e não acharia a pasta sozinho.
+1. **Nenhuma medição de desempenho foi feita.** O binário não foi executado; executá-lo contra o jogo ainda não foi autorizado. Para a linha de base são necessários: o jogo do próprio usuário, a configuração do ensaio com o Agility SDK 1.620 (`D3D12\D3D12Core.dll`; conferir que o stderr não mostra `D3D12 runtime: asking Windows ...`), o runtime do FSR (`fsr\`), o PresentMon e `LARP_SHADER_REPLACE=P:\larp-build\rc4-src\target\shader-replace`, porque o exe não fica na worktree e não acharia a pasta sozinho.
 2. A falha de teste local (`med3`) é um problema de portabilidade do teste em GPU AMD. Abrir issue ou PR no upstream é proibido nesta fase; fica registrada para decisão do coordenador.
 
 ## 5. Onde está cada coisa
@@ -71,7 +71,7 @@ Bloqueios restantes:
 
 ## 6. Próximos passos (em ordem)
 
-1. Decidir (mantenedor do fork) se e quando o `larp.exe` local pode ser executado com o jogo do próprio usuário. Montar o pacote de teste: Agility 1.620, runtime FSR, `LARP_SHADER_REPLACE`. Registrar versões e hashes (BENCHMARKS §1).
+1. Decidir (mantenedor do fork) se e quando o `larp.exe` local pode ser executado com o jogo do próprio usuário. Montar o pacote de teste na configuração do ensaio: Agility 1.620 (conferido), runtime FSR, `LARP_SHADER_REPLACE`. Registrar versões e hashes (BENCHMARKS §1).
 2. Na RX 6600, capturar a **linha de base** pelo protocolo de BENCHMARKS (cenários A–E), com `play.log` (FSR `runs=`, orçamento de streaming, linhas `card memory` e de commit) e PresentMon.
 3. Executar o P0 do ROADMAP: confirmar o FSR executado via `runs=`, testar a pressão de memória um fator por vez e atribuir o teto de 20–30 FPS. Só depois abrir trabalho de código nas `exp/*`.
 4. Decidir o destino da falha de teste `med3` em GPU AMD (só registrar, ou propor uma correção do teste quando contribuições ao upstream forem autorizadas).

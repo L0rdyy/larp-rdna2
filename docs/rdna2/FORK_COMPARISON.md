@@ -1,6 +1,6 @@
 # Comparação de forks — referência: `v1.3.1-amd-rc.4` (`2554c234`)
 
-Revisão 2 (2026-12-11): SHAs, método e licenças fixados conforme a revisão do Codex no PR #1. **Nesta missão não houve cherry-pick.**
+Revisão 2 (2026-12-11): SHAs, método e licenças fixados conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): método do grafo local restrito ao aura; pontas dos forks secundários registradas. **Nesta missão não houve cherry-pick.**
 
 ## Método e instantâneo
 
@@ -10,7 +10,8 @@ Revisão 2 (2026-12-11): SHAs, método e licenças fixados conforme a revisão d
 - **Únicos**: `git rev-list --count --no-merges <ponta> ^base ^up/main` (commits sem merge que não estão na RC4 nem no `upstream/main` do instantâneo).
 - **À frente / atrás**:
   - forks registrados na rede do GitHub: API `GET repos/larpcity/larp/compare/v1.3.1-amd-rc.4...<dono>:<branch>` (`ahead_by`/`behind_by`);
-  - **aura** e **IsidroEmirPelli** (fora da rede de forks, o endpoint retorna 404): grafo local, `git rev-list --count base..<ponta>` / `<ponta>..base`. No aura, a base comum com a RC4 é `5abf5e33` (`release/amd-v1.3.0`).
+  - **aura** (fora da rede de forks; o endpoint retorna 404): grafo local, `git rev-list --count base..<ponta>` / `<ponta>..base`. A base comum com a RC4 é `5abf5e33` (`release/amd-v1.3.0`). É o único fork comparado pelo grafo local.
+  - **IsidroEmirPelli** (também fora da rede; endpoint 404): **não clonado e não comparado**, por isso aparece como n/d.
 - **Licença**: duas evidências diferentes. A API do GitHub rotula todos como `GPL-3.0` (detecção do arquivo `LICENSE`). O campo `license` dos `Cargo.toml` nas pontas analisadas declara **`GPL-3.0-or-later`** nos quatro forks principais (igual ao upstream).
 
 ## Resumo dos quatro forks pedidos
@@ -24,16 +25,18 @@ Revisão 2 (2026-12-11): SHAs, método e licenças fixados conforme a revisão d
 
 **git.larpcity.xyz/larpcity/larp**: é o mesmo repositório. A tag `v1.3.1-amd-rc.4` e a branch `release/amd-v1.3.1` apontam para `2554c234` nos dois hosts. O `main` lido no espelho (`512af788`) era um instantâneo anterior e é ancestral de `d85f89c8` (o espelho estava atrasado, sem divergência).
 
-## Outros forks (só metadados; compare da API, salvo indicação)
+## Outros forks (só metadados; compare da API)
 
-| Fork | Licença (API) | À frente / atrás | Observação |
-|---|---|---|---|
-| larping-clanker/larp-ing | GPL-3.0 | 123 / 340 | focado em 6–8 GB de VRAM e RAM; próximo candidato a auditoria |
-| Alemsiano/larp-pressure | GPL-3.0 | 14 / 444 | pressão de VRAM/RAM, pequeno |
-| hawttawtyprincess/CNF-KittyGasm | GPL-3.0 | 1326 / 1256 | divergente demais |
-| IsidroEmirPelli/larp-rx6600 | GPL-3.0 | n/d (fora da rede; API 404; não clonado) | — |
-| brooklennb710-maker/larp-Bridge-RDNA2 | GPL-3.0 | 0 / 830 | sem mudanças próprias |
-| halfbak3dd/larp | GPL-3.0 | 0 / 382 | sem commits próprios na branch padrão |
+Coleta separada: 2026-12-11 às 12:13:53 UTC, com `GET repos/<dono>/<repo>/commits/<branch padrão>` para a ponta e `GET repos/larpcity/larp/compare/v1.3.1-amd-rc.4...<dono>:<branch>` para à frente / atrás. Os valores coincidem com os da primeira coleta da Missão 1.
+
+| Fork | Ponta (branch padrão @ SHA) | Licença (API) | À frente / atrás | Observação |
+|---|---|---|---|---|
+| larping-clanker/larp-ing | `main` @ `65af33ed7421669bea8ef0f429bed671d2aa218a` | GPL-3.0 | 123 / 340 | focado em 6–8 GB de VRAM e RAM; próximo candidato a auditoria |
+| Alemsiano/larp-pressure | `main` @ `e22151c45c930adfcc22fe8c6508d2359ccf2462` | GPL-3.0 | 14 / 444 | pressão de VRAM/RAM, pequeno |
+| hawttawtyprincess/CNF-KittyGasm | `main` @ `cc3d2bae6f1b551667794764f1305c1d86d2b154` | GPL-3.0 | 1326 / 1256 | divergente demais |
+| IsidroEmirPelli/larp-rx6600 | `main` @ `e5974cc1da4435f95e2b2a3212a6a62030a23350` | GPL-3.0 | n/d (fora da rede; API 404; não clonado) | — |
+| brooklennb710-maker/larp-Bridge-RDNA2 | `main` @ `2d63cd79f312485381d2c45364ac6eadfc1e4515` | GPL-3.0 | 0 / 830 | sem mudanças próprias |
+| halfbak3dd/larp | `main` @ `aad08f8c380b0f14cc93829ab5fe816f0759dd11` | GPL-3.0 | 0 / 382 | sem commits próprios na branch padrão |
 
 ## Melhorias candidatas
 

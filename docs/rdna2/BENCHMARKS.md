@@ -1,7 +1,7 @@
 # Protocolo de benchmark — RX 6600 (8 GB) / 16 GB RAM
 
 Objetivo: A/B reproduzível. **Nenhum número foi medido ainda**; a tabela no fim está vazia de propósito.
-Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1.
+Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): uma referência aquecida por braço (manifesto warm), métricas do PresentMon 2.3.1 corrigidas, janelas de captura definidas e o par de reprodução upscaling off × FSR.
 
 ## 1. Identidade da build e do ambiente (registrar em toda sessão)
 
@@ -11,13 +11,23 @@ Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1.
 | SHA-256 do `larp.exe` | `Get-FileHash -Algorithm SHA256` | identidade do binário |
 | Commit embutido | primeira linha do `play.log` (`LARP_COMMIT_BUILT`, com `-dirty` se o fonte tinha alterações) | confere com o SHA do fonte |
 | Toolchain | rustc, MSVC, Windows SDK, dxc (versões em [BUILD_GUIDE.md](BUILD_GUIDE.md)) | — |
-| Shaders de substituição | `LARP_SHADER_REPLACE` usado e linha do `play.log` com a pasta escolhida; SHA-256 da pasta (por exemplo, hash do arquivo de lista dos hashes dos `.dxil`) | a pasta depende do layout (`crates/larp-gpu/src/shader_replace.rs:400-444`) |
-| Agility SDK | versão do `D3D12Core.dll` em `D3D12\` (o larp exporta `D3D12SDKVersion` 620 por padrão, `apps/larp/src/agility.rs:24`) e SHA-256 | — |
+| Shaders de substituição | `LARP_SHADER_REPLACE` usado, a linha do `play.log` com a pasta escolhida e o **inventário da árvore inteira** (comando abaixo) | o runtime lê `<hash>.<stage>.dxil`, os `.views` e `.interface` ao lado deles e as pastas de variantes `heap-2097152`, `nvidia-od` e `nvidia-od/heap-2097152` (`crates/larp-gpu/src/shader_replace.rs:28-42,229,480-521`). A escolha da pasta depende do layout (`shader_replace.rs:400-444`). Na build de referência são 247 arquivos (176 `.dxil`, 64 `.views`, 7 `.interface`) |
+| Agility SDK | a configuração **do ensaio** é `D3D12\D3D12Core.dll` **1.620** ao lado do `larp.exe`, com `LARP_AGILITY` sem valor. Registre a versão do arquivo e o SHA-256 | a RC4 pede 620 (`apps/larp/src/agility.rs:24`), mas `choose` (`agility.rs:26-51`) usa o runtime do Windows se a DLL faltar ou não for do Agility, e pede a versão da DLL se ela não for 1.620. Nesses casos o processo escreve no stderr `D3D12 runtime: asking Windows for SDK version <v> (<motivo>)`; com 1.620 não escreve nada. Uma rodada com essa linha não está na configuração do ensaio |
 | Runtime do FSR | versão e SHA-256 de cada DLL em `fsr\` | H2 depende disso |
 | Versão do jogo | a que o `play.log` identifica | — |
 | Driver AMD, Windows (build), CPU, RAM (velocidade, XMP/EXPO), ReBAR/SAM, PCIe (geração e lanes, via GPU-Z) | — | — |
 | Opções **efetivas** | `settings.ini`, `menu_style.ini`, variáveis `LARP_*`, argumentos de linha de comando; confirmar no `play.log` | console, orçamentos e resolução exigem reinício |
 | Cap de FPS | `frame_rate` / `LARP_FRAME_RATE` / o do título | um cap esconde o limite real |
+
+Inventário dos shaders de substituição (PowerShell): lista cada caminho relativo com seu SHA-256 e depois calcula o hash da lista.
+
+```powershell
+$root = (Resolve-Path $env:LARP_SHADER_REPLACE).Path
+Get-ChildItem $root -Recurse -File | Sort-Object FullName | ForEach-Object {
+  "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.FullName.Substring($root.Length + 1).Replace('\','/')
+} | Set-Content -Encoding utf8 shader-replace.sha256.txt
+Get-FileHash shader-replace.sha256.txt -Algorithm SHA256
+```
 
 ## 2. Regras
 
@@ -27,27 +37,51 @@ Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1.
 4. Driver, Windows, plano de energia, monitor e refresh sempre iguais. Overlays desligados, exceto a ferramenta de captura.
 5. A/B na mesma sessão de máquina, alternado (A, B, A, B, A, B), **3 repetições válidas** por braço. Reportar a mediana e o intervalo (mín–máx).
 6. **Um fator por vez** entre A e B. O resto fica idêntico e registrado.
-7. **Rodada inválida** (registrar e repetir, sem descartar em silêncio): crash, alt-tab, captura sem o processo certo, janela útil incompleta, aviso de streaming sem memória fora do esperado, cache no estado errado.
+7. **Rodada inválida** (registrar e repetir, sem descartar em silêncio): alt-tab, captura sem o processo certo, janela útil incompleta, aviso de streaming sem memória fora do esperado, cache no estado errado (§3), Agility fora da configuração (§1).
+8. **Crash, travamento com watchdog ou device removed** invalidam a rodada **para as métricas de FPS**, mas **contam como resultado de estabilidade** do braço: registre "crashes / tentativas" por braço (§8). Um braço que crasha mais é pior, mesmo que as rodadas que sobreviveram tenham FPS melhor.
 
 ## 3. Estado do cache
 
 - **Frio**: `LARP_CACHE_DIR` **e** `LARP_PIPELINE_CACHE_DIR` novos e vazios. O cache de pipelines pode ficar em outro caminho (`docs/environment-variables.md:143`).
-- **Aquecido**: cópia de uma pasta de referência restaurada **antes de cada tentativa**, criada pela mesma build (registrar o SHA de quem criou).
+- **Aquecido, com uma referência por braço**: o manifesto warm (`warm-manifest-v1.bin`, ao lado dos blobs) tem uma identidade. Ela é calculada a partir do executável, dos shaders de substituição, do driver, dos módulos D3D12, do **caminho da pasta** e de toda variável `LARP_*`/`VKD3D_*` fora das listas de runtime (`crates/larp-gpu/src/pipeline/manifest.rs:54-98,454-476,587-603`).
+  - **`LARP_FSR_VERSION` não está nessas listas, então entra na identidade.** Copiar a mesma pasta aquecida para um braço com outro valor dessa variável invalida o manifesto desse braço.
+  - Nesse caso o arranque volta a descrever todos os pipelines e reescreve o manifesto, e os braços deixam de ser comparáveis no cenário A e nos primeiros minutos de B–E.
+
+  Por isso:
+  1. Prepare **uma pasta de referência por braço**. Aqueça todas com o **mesmo procedimento** (mesma build, mesmo save, mesmo trajeto e duração de aquecimento), cada uma com as variáveis **do seu braço**. Restaure sempre **no mesmo caminho** em que foi aquecida, porque o caminho também entra na identidade.
+  2. Alternativa: desligar o manifesto nos **dois** braços do ensaio (`LARP_WARM_MANIFEST=0`). Essa variável está na lista de runtime e não muda a identidade. Registre a escolha.
+  3. Opções de `settings.ini`, como `upscaler`, não são variáveis `LARP_*` e não entram na identidade. Mesmo assim, use uma referência por braço sempre que os braços desenharem conjuntos diferentes de pipelines (por exemplo, upscaler off × FSR).
+  4. **Confira no `play.log`, a cada tentativa**, o estado do manifesto:
+
+     | Linha no `play.log` | Significado |
+     |---|---|
+     | `pipeline warm manifest: loaded, ...` com `entries=<n>` (`manifest.rs:210`) | o esperado no cache aquecido |
+     | `pipeline warm manifest: made under another build, driver or another setting ...; not used, written anew` (`manifest.rs:214-218`) | tentativa **inválida** |
+     | `pipeline warm manifest: off (LARP_WARM_MANIFEST)` (`manifest.rs:182`) | válido só na alternativa 2 |
 - Restaure **o mesmo save** (fora do repositório) antes de cada tentativa.
 
 ## 4. Captura (PresentMon)
 
-- Ferramenta: **PresentMon console**, versão fixa e registrada (ex.: 2.x; [releases](https://github.com/GameTechDev/PresentMon/releases)). O comando fica igual em todas as rodadas, por exemplo:
-  `PresentMon-<ver>-x64.exe --process_name larp.exe --output_file <arq>.csv --timed <s> --terminate_after_timed`
-  (confira os nomes das opções na [documentação da versão usada](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md) e registre a linha exata).
-- **Processo e swap chain**: filtrar por `larp.exe`. Se houver mais de uma swap chain, usar a de maior número de presents e registrar o endereço.
-- **Janela útil**: descartar os primeiros 5 s após iniciar o trajeto. A janela é a duração fixa do cenário.
-- **Frames do app vs gerados**: com FG, separar pelo campo `FrameType` (ou equivalente da versão) e reportar as duas taxas. As métricas de pacing usam os frames apresentados; as de CPU usam os frames do app.
-- **Fórmulas** (aplicar sempre a mesma):
-  - FPS médio = nº de frames / soma dos frametimes da janela.
-  - **1% low** = 1000 / (média dos frametimes no percentil ≥ 99). **0,1% low** = idem com ≥ 99,9. Declare se usa a média do pior 1% (esta) ou 1000/p99.
-  - P95/P99 = percentis do frametime (`MsBetweenPresents` ou `FrameTime` na v2).
-  - Travamentos = frames > 100 ms e > 250 ms por minuto de janela útil.
+- **Ferramenta**: **PresentMon console 2.3.1** ([manual da versão](https://github.com/GameTechDev/PresentMon/blob/v2.3.1/README-ConsoleApplication.md)). Registre o SHA-256 do executável. Trocar de versão exige refazer a linha de base, porque nomes e definições de colunas mudam entre versões. Comando fixo:
+  `PresentMon-2.3.1-x64.exe --process_name larp.exe --output_file <arq>.csv --delay <d> --timed <s> --terminate_after_timed`
+  Os valores de `<d>` e `<s>` vêm da tabela de cenários (§6). Registre a linha exata usada.
+- **Frames do app × gerados**: `--track_frame_type` (opção beta) acrescenta a coluna `FrameType`. Ela **depende de instrumentação da aplicação ou do driver** com o provider Intel-PresentMon, e nada garante que o larp ou o runtime FSR/FG emitam essa instrumentação.
+  - **FG desligada** (todos os ensaios do P0): todos os frames são do app; não use `--track_frame_type`.
+  - **FG ligada**: rode uma vez com `--track_frame_type`. Se a coluna vier vazia, constante ou incoerente com a taxa esperada, **registre "app/gerado: indisponível"** e reporte só a taxa exibida. Não estime a separação.
+- **Processo e swap chain**: filtrar por `larp.exe`. Se houver mais de uma swap chain (`SwapChainAddress`), usar a de maior número de presents e registrar o endereço. Registre também `PresentMode` e `AllowsTearing`, e invalide a rodada se o modo mudar no meio da janela.
+- **Janela útil** (§6): a duração da tabela é a **janela medida**. Em B–E, os 5 s de estabilização são **adicionais**: `--delay 5` os descarta a partir do início do trajeto, e `--timed` é igual à duração da tabela.
+- **Fórmulas**: todas em **milissegundos**, a unidade das colunas do CSV, e sempre as mesmas. `N` é o número de intervalos válidos na janela e `Σms` é a soma deles.
+
+  | Métrica | Fórmula / série | Observação |
+  |---|---|---|
+  | **FPS de apresentação** | `1000 × N / Σms(MsBetweenPresents)` | ritmo das chamadas a `Present`, **inclusive frames não exibidos**. É métrica de CPU/submissão, não de pacing visível |
+  | **FPS exibido** | `1000 × N_exib / Σms(MsBetweenDisplayChange)` | só linhas exibidas (`DisplayedTime` ≠ `NA`) |
+  | **Pacing na tela** | percentis e travamentos sobre `MsBetweenDisplayChange` das linhas exibidas | — |
+  | **Frames descartados** | linhas com `DisplayedTime = NA` / total de linhas, em % | — |
+  | **1% low** | `1000 / média(os 1% maiores intervalos)` | sobre a série exibida; declare a série usada |
+  | **0,1% low** | igual, com os 0,1% maiores | reporte também `N`: janelas curtas têm poucas amostras |
+  | **P95 / P99** | percentis da série exibida, em ms | — |
+  | **Travamentos** | intervalos exibidos > 100 ms e > 250 ms, por minuto de janela útil | — |
 - **GPU**: `MsGPUBusy` mede o tempo de trabalho ativo da GPU. **Não é a "espera pela GPU"** que o upstream registra (#4650). A espera e o tempo de preparação vêm da linha periódica do `play.log` (§5).
 
 ## 5. Telemetria do próprio larp (`play.log`)
@@ -59,6 +93,7 @@ Revisão 2 (2026-12-11): endurecido conforme a revisão do Codex no PR #1.
 | commit do processo e do sistema | `host.rs:2357-2361` (`commit_fields`) | pressão de RAM (campos do Windows, `18b3472a`) |
 | `<nome>: the title's upscaler context made ... runs=<provider>` | `crates/larp-gpu/src/fsr.rs:330-344` | **versão efetiva do FSR**; `runs=?` = inconclusivo |
 | `FSR: overriding upscaler version (LARP_FSR_VERSION)` | `fsr.rs:287` | só registra o que foi **pedido** |
+| `pipeline warm manifest: ...` | `crates/larp-gpu/src/pipeline/manifest.rs:182,210,214-218` | estado do cache aquecido (§3) |
 | `streamed memory: the title's pool budget lowered from N MB to M MB` | `crates/larp-gpu/src/pager.rs` (`lower_budget`) | orçamento de streaming efetivo |
 
 Ferramentas do repositório (precisam de Python): `tools/measure` (manual: `tools/measure/ANALYZE.md`), `tools/frame-report`, `tools/queue-report`.
@@ -67,36 +102,56 @@ Ferramentas do repositório (precisam de Python): `tools/measure` (manual: `tool
 
 Descreva os trajetos em texto (pontos de referência), sempre com o mesmo save.
 
-| ID | Cenário | Janela | Estressa |
-|---|---|---|---|
-| A | **Partida a frio**: do início do processo até o controle liberado. Marcador principal: `pipelines: every queued one is made, the title gets its input`. **Marcador alternativo**, se essa linha não aparecer: o primeiro frame em que o personagem responde ao comando, anotado manualmente com o horário do `play.log` | até liberar | PSO, RAM, CPU |
-| B | **Parado**, câmera fixa | 60 s | linha de base GPU |
-| C | **Área movimentada**, a pé + carro, trânsito e pedestres | 120 s | CPU (draws), streaming |
-| D | **Direção rápida** por região não visitada na sessão | 90 s | streaming, DirectStorage, VRAM |
-| E | **Sessão longa** com roteiro fixo | 45–60 min | vazamentos, fragmentação, paginação |
+| ID | Cenário | Janela medida | `--delay` / `--timed` | Estressa |
+|---|---|---|---|---|
+| A | **Partida a frio**, até o controle liberado | do lançamento do `larp.exe` até a linha `pipelines: every queued one is made, the title gets its input`. **Marcador alternativo**, se essa linha não aparecer: o primeiro frame em que o personagem responde ao comando, anotado com o horário do `play.log`. A métrica principal é o **tempo até o marcador**, tirado dos horários do `play.log`; o CSV serve só para o pacing até ali | `--delay 0` e `--timed` maior que o pior caso esperado. Corte o CSV no horário do marcador | PSO, RAM, CPU |
+| B | **Parado**, câmera fixa | 60 s | `--delay 5 --timed 60` | linha de base GPU |
+| C | **Área movimentada**, a pé + carro, trânsito e pedestres | 120 s | `--delay 5 --timed 120` | CPU (draws), streaming |
+| D | **Direção rápida** por região não visitada na sessão | 90 s | `--delay 5 --timed 90` | streaming, DirectStorage, VRAM |
+| E | **Sessão longa** com roteiro fixo | **50 min**, igual em todas as rodadas | `--delay 5 --timed 3000` | vazamentos, fragmentação, paginação |
 
-Ensaios do ROADMAP P0: P0.2 (FSR automático vs `LARP_FSR_VERSION=3.1`, validado por `runs=`); P0.3 (um fator de pressão por vez; `--card-budget` como ensaio separado); P0.4 (atribuição do teto).
+### 6.1 Par de reprodução: upscaler do layer off × FSR (antes dos ensaios de causa)
+
+Os ensaios P0.2–P0.4 mantêm o FSR ligado em todos os braços. Este par vem antes: ele **reproduz o sintoma** que motivou o diagnóstico (a queda para 7–8 FPS ao ligar o upscaling). Os ensaios seguintes **atribuem a causa**.
+
+| | Braço R0 | Braço R1 |
+|---|---|---|
+| `upscaler` (`settings.ini`/F10) | `off`: fica o upscaler **do título**, que renderiza a **dois terços** da saída (`crates/larp-game/src/settings.rs:399-405`). Isso **não é resolução nativa** | `fsr` |
+| Resolução interna efetiva | 2/3 da saída (1080p → cerca de 1280×720) | `render_size` com a escala usada (0,5 a 1080p → 960×544, `dlss.rs:321-328`) |
+| Igual nos dois braços | mesmo save, perfil (`console`), saída, FG **desligada**, cap, opções do título, mesmo runtime FSR presente | — |
+| Validação | `play.log` **sem** contexto de FSR | `runs=<provider>` presente (`fsr.rs:330-344`) |
+
+Registre a resolução interna efetiva de cada braço. A diferença de resolução interna faz parte do contraste, por isso o par reproduz o sintoma mas sozinho não identifica a causa. Use uma referência aquecida por braço (§3). Cenários: B e C, e também D se a hipótese de memória estiver em jogo.
+
+### 6.2 Ensaios do ROADMAP P0
+
+- **P0.2**: FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`, **com uma referência aquecida por braço**.
+- **P0.3**: um fator de pressão por vez; `--card-budget` em ensaio separado.
+- **P0.4**: atribuição do teto.
 
 ## 7. Procedimento por tentativa
 
-1. Restaurar o save e o estado de cache (§3).
-2. Reiniciar o PC na primeira tentativa da sessão e esperar 2 min ociosos. Nas seguintes, fechar o jogo e esperar 30 s.
-3. Iniciar o PresentMon com o comando fixo. Iniciar o jogo (cenário A) ou o trajeto (B–E).
-4. Executar o trajeto e encerrar a captura.
-5. `larp.exe zip-logs`; guardar o zip, o CSV e uma nota de validade da rodada (fora do repositório; revisar os caminhos antes de compartilhar).
+1. Restaurar o save e a referência de cache **do braço** (§3), no caminho em que ela foi aquecida.
+2. Reiniciar o PC na primeira tentativa da sessão e esperar 2 min ocioso. Nas seguintes, fechar o jogo e esperar 30 s.
+3. Iniciar a captura:
+   - Cenário A: iniciar o PresentMon e, em seguida, o `larp.exe`.
+   - Cenários B–E: carregar o save e então iniciar o trajeto e o PresentMon juntos. O `--delay 5` descarta a estabilização.
+4. Executar o trajeto até o fim da captura (`--terminate_after_timed`).
+5. Conferir no `play.log` o estado do manifesto e o `runs=` (se houver FSR), e na saída de console (stderr) a ausência da linha `D3D12 runtime: asking Windows ...`. Marcar a validade.
+6. Rodar `larp.exe zip-logs` e guardar o zip, o CSV e uma nota de validade da rodada, fora do repositório. Revisar os caminhos antes de compartilhar.
 
 ## 8. Tabela de resultados (preencher na RX 6600)
 
-| Data | SHA fonte / SHA-256 exe | Cache | Cenário | Fator variado | Console | Saída | Upscaler/escala/`runs=` | FG | Cap | FPS médio (app/gerado) | 1% low | 0,1% low | P95 ms | P99 ms | Travam. >100 ms/min | ms CPU / ms GPU (`play.log`) | VRAM própria/budget; compart. (MB) | Commit proc./sist. | Válida? | Obs. |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| | | | A | | | | | | | | | | | | | | | | | |
-| | | | B | | | | | | | | | | | | | | | | | |
-| | | | C | | | | | | | | | | | | | | | | | |
-| | | | D | | | | | | | | | | | | | | | | | |
-| | | | E | | | | | | | | | | | | | | | | | |
+| Data | SHA fonte / SHA-256 exe | Cache (referência do braço; estado do manifesto) | Cenário | Fator variado | Console | Saída / resolução interna | Upscaler/escala/`runs=` | FG (app/gerado ou "indisponível") | Cap | FPS apresentação | FPS exibido | % descartados | 1% low | 0,1% low (N) | P95 ms | P99 ms | Travam. >100 ms/min | ms CPU / ms GPU (`play.log`) | VRAM própria/budget; compart. (MB) | Commit proc./sist. | Crashes/tentativas | Válida? | Obs. |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| | | | A | | | | | | | | | | | | | | | | | | | | |
+| | | | B | | | | | | | | | | | | | | | | | | | | |
+| | | | C | | | | | | | | | | | | | | | | | | | | |
+| | | | D | | | | | | | | | | | | | | | | | | | | |
+| | | | E | | | | | | | | | | | | | | | | | | | | |
 
 ## 9. Critério de aceitação de uma otimização
 
-- A mediana de 1% low ou de P99 melhora além do intervalo entre repetições nos cenários afetados, **sem** piorar outro cenário além do intervalo.
-- Sem novos crashes, travamentos ou artefatos (inspeção visual em B–D).
-- Repetido numa segunda sessão ou por um segundo revisor ([AGENTS-RDNA2.md](../../AGENTS-RDNA2.md)).
+- A mediana de 1% low ou de P99 (série exibida) melhora além do intervalo entre repetições nos cenários afetados, **sem** piorar outro cenário além do intervalo.
+- Não aumenta a taxa de crashes por tentativa, não surgem travamentos novos e não aparecem artefatos (inspeção visual em B–D).
+- Resultado repetido numa segunda sessão ou por um segundo revisor ([AGENTS-RDNA2.md](../../AGENTS-RDNA2.md)).

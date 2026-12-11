@@ -28,7 +28,7 @@ Arquivo binário versionado: `crates/larp-formats/src/bcpack-tables.bin` (tabela
 | Windows 11 SDK | **10.0.26100.9457** (pasta `10.0.26100.0`), recurso `OptionId.DesktopCPPx64` | `https://go.microsoft.com/fwlink/?linkid=2382321` (página oficial de downloads do SDK), `winsdksetup.exe` Authenticode **Valid**, SHA-256 `B0BDBAD38AE74C40CCAE8CDBCF229807627FBA2BC3100BE28301C4BA884F755E` |
 | dxc (build) | **o do SDK**: `dxcompiler 1.9.2602.17` em `P:\larp-tools\WindowsKits\bin\10.0.26100.0\x64\dxc.exe` (Authenticode Valid). É o que a CI (`windows-latest` + Windows SDK) e o comentário de `apps/larp/build.rs` pressupõem | — |
 | dxc (alternativo, **não usado** na build) | `dxcompiler 1.10.2611.19`, release `v1.10.2611` | `github.com/microsoft/DirectXShaderCompiler/releases`, `dxc_2026_11_26.zip` SHA-256 `c3a3a2ae…4f113` (igual ao digest da release), `dxc.exe` Authenticode Valid; em `P:\larp-tools\dxc`. Uma versão diferente de dxc pode gerar DXIL diferente nos shaders de substituição |
-| Agility SDK (só em runtime) | não incluído; o larp exporta `D3D12SDKVersion` **620** (`apps/larp/src/agility.rs:24`) e precisa de `D3D12\D3D12Core.dll` 1.620 ao lado do `larp.exe` | pacote NuGet `Microsoft.Direct3D.D3D12` 1.620.x (Microsoft); registrar versão e SHA-256 ao montar o pacote de teste |
+| Agility SDK (só em runtime) | não incluído. A **configuração do ensaio** é `D3D12\D3D12Core.dll` 1.620 ao lado do `larp.exe`: o larp exporta `D3D12SDKVersion` **620** (`apps/larp/src/agility.rs:24`), mas `choose` (`agility.rs:26-51`) usa o runtime do Windows se a DLL faltar (ou com `LARP_AGILITY=0`) e pede a versão da DLL se ela for outra; nesses casos escreve `D3D12 runtime: asking Windows for SDK version ...` no stderr | pacote NuGet `Microsoft.Direct3D.D3D12` 1.620.x (Microsoft); registrar versão e SHA-256 ao montar o pacote de teste |
 
 ### Onde ficou cada coisa
 
@@ -104,8 +104,8 @@ Checks do projeto (`docs/architecture.md`): `cargo test --workspace`, `cargo che
 
 - **Shaders de substituição**: o `build.rs` grava em `<worktree>\target\shader-replace` (`apps/larp/build.rs`, função `replacements`), mas com `CARGO_TARGET_DIR=P:\larp-build\target` o executável fica em `P:\larp-build\target\release\`. O runtime procura `bin\shader-replace` do pacote, depois `shader-replace` ao lado do exe e na pasta `target` acima dele (`crates/larp-gpu/src/shader_replace.rs:400-444`), e **não acharia** a pasta da worktree. Defina:
   `set LARP_SHADER_REPLACE=P:\larp-build\rc4-src\target\shader-replace`
-  e confira no `play.log` a pasta escolhida. Nesta build foram gerados **160** arquivos ali.
-- Agility SDK 1.620 (`D3D12\D3D12Core.dll`), runtime do FSR (`fsr\`) e o jogo do próprio usuário. Registre versões e hashes (BENCHMARKS §1).
+  e confira no `play.log` a pasta escolhida. Nesta build a pasta tem 160 entradas na raiz (158 arquivos e os diretórios de variantes `heap-2097152` e `nvidia-od`) e **247 arquivos** na árvore: 176 `.dxil`, 64 `.views`, 7 `.interface`.
+- Configuração do ensaio: Agility SDK 1.620 (`D3D12\D3D12Core.dll`; sem ela a RC4 roda com o runtime do Windows, `agility.rs:26-51`), runtime do FSR (`fsr\`) e o jogo do próprio usuário. Registre versões e hashes (BENCHMARKS §1).
 
 ## 4. Resultados
 
@@ -124,7 +124,7 @@ Checks do projeto (`docs/architecture.md`): `cargo test --workspace`, `cargo che
 | Avisos | 1: `warning: linker stdout: Criando biblioteca ...\larp.lib e objeto ...\larp.exp` (`linker_messages`). Informativo: os `/EXPORT` de `D3D12SDKVersion`/`D3D12SDKPath` fazem o linker gerar `.lib/.exp`. Nenhum aviso de compilação Rust ou C++ |
 | Binário | `P:\larp-build\target\release\larp.exe`, 20.803.072 bytes |
 | **SHA-256** | **`0d6f00101b8894d278f3053086c03633c3acb26ab3324b5d0e95881f41543e0a`** |
-| Shaders de substituição | 160 arquivos em `P:\larp-build\rc4-src\target\shader-replace` |
+| Shaders de substituição | `P:\larp-build\rc4-src\target\shader-replace`: 160 entradas na raiz (158 arquivos + 2 diretórios de variantes), 247 arquivos na árvore (176 `.dxil`, 64 `.views`, 7 `.interface`) |
 | Log | `P:\larp-build\build-release-2.log` |
 
 O binário **não foi executado** (nem contra o jogo, nem `--version`). A build não é reproduzível bit a bit entre máquinas (caminhos e `debug = "line-tables-only"` entram no PE). O hash identifica **esta** build.
@@ -146,4 +146,4 @@ panicked at crates\larp-shader\src\emit\buffer_tests.rs:1083:33:
 hardware med3 signed zeros (v, -0, +0) NaN input 0x7fc00000: expected lo=0x80000000, got 0x00000000
 ```
 
-Leitura: é um teste de GPU que executa o shader traduzido no **hardware local (RX 6600)** e compara o caminho `LARP_HOST_FLOAT` bit 2 (`med3` → clamp) com a linha de base. Com entrada NaN e limites `-0`/`+0`, a RX 6600 devolve `+0` onde o teste espera `-0` (o teste já abre exceção para o WARP nesse caso, mas não para hardware AMD). Esse caminho de float é **exclusivo de NVIDIA em runtime** (`docs/environment-variables.md:184`, `VendorId == 0x10de`), então a falha não afeta o comportamento numa placa AMD. O problema é de portabilidade do teste em máquina com GPU AMD. A CI do upstream roda em `windows-latest`, sem GPU AMD. Candidato a issue/PR upstream (exceção também para hardware não NVIDIA), que **não** foi aberto, porque é proibido nesta missão.
+Leitura: é um teste de GPU que executa o shader traduzido no **hardware local (RX 6600)** e compara o caminho `LARP_HOST_FLOAT` bit 2 (`med3` → clamp) com a linha de base. Com entrada NaN e limites `-0`/`+0`, a RX 6600 devolve `+0` onde o teste espera `-0` (o teste já abre exceção para o WARP nesse caso, mas não para hardware AMD). Esse caminho de float é **exclusivo de NVIDIA em runtime** (`docs/environment-variables.md:184`; a seleção exige `VendorId == 0x10de` em `crates/larp-gpu/src/host.rs:3281-3292`). O teste chama o caminho rápido diretamente e compara hardware e WARP (`buffer_tests.rs:406-416,1073-1085`); a falha foi no backend de hardware, então a falha não afeta o comportamento numa placa AMD. O problema é de portabilidade do teste em máquina com GPU AMD. A CI do upstream roda em `windows-latest`, sem GPU AMD. Candidato a issue/PR upstream (exceção também para hardware não NVIDIA), que **não** foi aberto, porque é proibido nesta missão.
