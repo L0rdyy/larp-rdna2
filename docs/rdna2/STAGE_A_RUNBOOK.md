@@ -516,3 +516,18 @@ Ao fim de cada sessão, a pasta `P:\larp-bench\<data>\` deve ter:
 | anotações | `anotacoes.csv` (§9) |
 
 Uma vez, em `P:\larp-bench\`: `cenarios.md`, `shader-replace.sha256.txt` e a pasta `config\`. Revise os zips antes de compartilhar fora da máquina (o `zip-logs` mascara caminhos de perfil comuns, `docs/environment-variables.md:21`). Depois avise o coordenador com o caminho da pasta; a análise roda nos agentes.
+
+## 11. Análise dos CSVs (opcional para você; os agentes rodam)
+
+`tools/rdna2/analyze-presentmon.ps1` lê os CSVs do PresentMon 2.3.1 e calcula as métricas de BENCHMARKS §4 (FPS de apresentação e exibido, % descartados, 1% e 0,1% low, P95/P99, travamentos por minuto), com o primeiro intervalo exibido da janela fora. Ele só lê arquivos: não abre o jogo nem o `larp.exe`. As regras de cálculo estão no cabeçalho do script.
+
+```powershell
+cd <pasta do repositório>
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*.csv" -OutCsv "P:\larp-bench\<data>\metricas.csv"
+# mediana e intervalo por ensaio/cenário/braço (passe só as tentativas válidas):
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A1_C_base_r*.csv" -Summary
+# cenário A: recorte até o marcador (horário UTC da linha do play.log)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\<stem>.csv" -Until 2026-12-14T17:22:05.123456Z
+```
+
+Teste do script (CSVs sintéticos, sem jogo): `powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\tests\Test-AnalyzePresentMon.ps1`.
