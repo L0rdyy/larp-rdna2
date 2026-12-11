@@ -28,8 +28,8 @@ Primeiro, **anote as condições em que você viu os 7–8 FPS**, até onde lemb
 | **Cap (`frame_rate`)** | O cap também define o **passo mínimo do relógio do jogo** (`crates/larp-game/src/settings.rs:386-396`): trocá-lo muda o que está sendo testado. `240` é o maior valor aceito e serve como cap alto comum, para o limite do jogo não esconder o limite real. A coluna `SyncInterval` do CSV registra o pedido de sincronia ao apresentar, que o driver pode não seguir | Deixar a chave ausente (padrão do título) | **O cap original, se souber.** Se não, **240**, como **condição do piloto** (anote que não é a do relato) |
 | **Escala do upscaler (`upscaler_mode`)** | Com a chave ausente, a RC4 usa **performance (0,5)** (`crates/larp-game/src/settings.rs:102`, `crates/larp-hle/src/settings.rs:456`). O `r0` (upscaler do título) renderiza a 2/3 da saída, então `base` × `r0` muda o provider **e** a escala | `quality` (0,667), próxima da escala do `r0` | **A escala original, se souber.** Se não, chave ausente (0,5). Em todo caso, anote a escala aplicada e o `max_render=` da linha do contexto (§7) |
 | **FG (`frame_generation`)** | Desligada: o FPS exibido mede quadros renderizados | A FG original, se estava ligada (anote; muda o que o FPS exibido conta) | **off**, salvo se a queda foi vista com FG ligada |
-| **`--card-budget 6144`** (só A4, fora desta trilha) | Cerca de 3/4 da placa: cria pressão sem sair do uso normal e reduz junto o orçamento automático de streaming (1/3 → cerca de 2048 MB) | 7168 (pressão menor) ou 5120 (maior, com risco de faltar memória para o streaming) | **6144**, decidir de vez só antes do A4 |
-| **`--stream-budget 3072`** (só A4, fora desta trilha) | Acima do automático de 8 GB (no máximo 1/3 de 8 GiB) e abaixo do orçamento do título, porque o layer só reduz (`crates/larp-gpu/src/pager.rs:179,227-228`) | 3584, mais perto do orçamento do título. Abaixo do automático não: pode encerrar o jogo (`docs/setup-and-quickstart.md:80`) | **3072** |
+| **`--card-budget 6144`** (só A4, fora desta trilha) | **Sonda condicional.** O layer usa o menor entre o pedido e o budget do sistema (`crates/larp-gpu/src/cardmem.rs:95-102`): 6144 só cria pressão se o budget do sistema, visto na linha `card memory` do `base`, estiver **acima** dele. O orçamento automático de streaming cai junto: um terço de `min(budget do processo limitado, VRAM física)`, alinhado (`crates/larp-gpu/src/pager.rs:168-188`) | 7168 (pressão menor) ou 5120 (maior, com risco de faltar memória para o streaming) | **6144 se o budget do sistema no `base` for maior**; senão, cerca de 3/4 do budget visto. Decidir de vez só antes do A4 |
+| **`--stream-budget 3072`** (só A4, fora desta trilha) | **Sonda condicional.** Fica acima do automático desta placa (no máximo 1/3 de 8 GiB), então eleva o teto em relação a ele, **desde que o orçamento do título seja maior que 3072**: o layer só reduz e, com um pedido maior ou igual ao do título, avisa `the budget asked for (...) is not below the title's, which stays` e mantém o do título (`crates/larp-gpu/src/pager.rs:236-262`) | 3584, mais perto do orçamento do título. Um valor muito abaixo do automático pode deixar o streaming sem memória (`docs/setup-and-quickstart.md:80`), o que não proíbe todo valor abaixo dele | **3072**, se o título pedir mais que isso (confira na linha `pool budget lowered` do `base`) |
 | **Runtime do FSR** | O SDK v2.4.0 é oficial da AMD e oferece FSR 4.1.2 nas RX 6000 e FSR 3.1.6, então o A3 compara duas versões reais | O runtime oficial com que você viu a queda, se souber a versão: ele reproduz o relato. Pacotes de terceiros, não | **O runtime original, se oficial e conhecido.** Se não, **v2.4.0**, anotando que a troca muda o que está sendo testado |
 
 Responda copiando e ajustando esta linha (no PR ou para o coordenador). Marque cada valor como `original` (o do relato) ou `padrao` (escolha do piloto):
@@ -257,7 +257,7 @@ Faça uma vez e confira no início de cada sessão:
 4. **Windows:** Xbox Game Bar e "Gravar o que aconteceu" desligados; modo Não Perturbe ligado; Windows Update pausado durante a etapa; OneDrive e outras sincronizações pausados; nenhuma verificação antivírus agendada nas sessões. Registre o estado do agendamento de GPU acelerado por hardware (§2.5).
 5. **Apps em segundo plano:** feche navegador, Discord, Steam, launchers e qualquer overlay. Fica só o que este roteiro usa (duas janelas do PowerShell).
 6. **Monitor:** mesma resolução, taxa de atualização e FreeSync em todas as sessões. Registre os três.
-7. **Limite de FPS:** nenhum limitador externo (driver, Chill, RTSS). O limite do título fica fixo em `frame_rate = 240` no `settings.ini` de todos os braços (§2.8), o maior valor que o título aceita (`crates/larp-game/src/settings.rs:386-396`), para que o limite do jogo não esconda o limite real; a sincronia com a tela fica registrada na coluna `SyncInterval` do CSV.
+7. **Limite de FPS:** nenhum limitador externo (driver, Chill, RTSS). O limite do título fica fixo no `frame_rate` decidido em TM.1, igual no `settings.ini` de todos os braços (§2.8): o cap original, se conhecido; senão `240`, o maior valor que o título aceita, como **condição do piloto**. O `frame_rate` também define o passo mínimo do relógio do jogo (`crates/larp-game/src/settings.rs:386-396`), por isso ele não muda no meio da etapa. A coluna `SyncInterval` do CSV registra o **pedido** de sincronia do título ao apresentar, que o driver pode não seguir.
 8. **ReBAR/SAM e PCIe:** registre se o Smart Access Memory está ligado e o barramento (Adrenalin → Sistema → Detalhes do hardware).
 
 ### 2.5 Registro do ambiente
@@ -296,7 +296,7 @@ Acrescente à mão, no fim do arquivo: versão do Adrenalin, estado de SAM, barr
 3. Ao chegar ao menu do jogo, saia. Confira o log com `Show-Conferencia P:\larp-bench\pkg\logs\play.log` (bloco 2):
    - `larp           build ... commit 2554c234e05e` (o commit da build);
    - `exe            larp.exe 20803072 bytes, SHA-256 0d6f0010...` (o hash do exe);
-   - **nenhuma** linha `D3D12 runtime: asking Windows ...` (se houver, o Agility não está certo: volte a §2.2);
+   - **nenhuma** linha `D3D12 runtime: asking Windows ...` (se houver, o Agility não está certo: volte a §2.2). Ela aparece sem o `D3D12Core.dll` ao lado do exe, com outra versão da DLL e também com `LARP_AGILITY=0` (`apps/larp/src/agility.rs:30-51`); o bloco 1 limpa as variáveis `LARP_*` herdadas;
    - a linha `gpu            AMD Radeon RX 6600 ...`, com o driver.
 4. Descubra o id do título: é a única pasta de 8 caracteres hexadecimais em `P:\larp-bench\work\data\`. Troque `<id>` por ele no bloco 1 (§3) e guarde o bloco atualizado num arquivo de texto seu, fora do repositório.
 5. Anote o tempo desta partida a frio (do início até a linha `pipelines: every queued one is made, the title gets its input`, `crates/larp-gpu/src/pipeline/make.rs:2041`) e recalcule o tempo total de §0.
@@ -336,7 +336,7 @@ frame_rate = 240
 | `r0` | `upscaler = off` (fica o upscaler do título, a 2/3 da saída) | `settings.rs:399-405` |
 | `720p` | `resolution = 1280x720` | `settings.rs:359-384` |
 
-As demais opções ficam no padrão do título (chave ausente), iguais em todos os braços. O `menu_style.ini` (console, `stream_budget`, `card_budget`, painel, modo de tela) é **apagado** em cada restauração: console e orçamentos vêm sempre da linha de comando (`crates/larp-hle/src/settings.rs:546-548`; `apps/larp/src/run.rs:980-1097`). O modo de tela vem de `LARP_DISPLAY_MODE=borderless` no bloco 1.
+As demais opções ficam no padrão do título (chave ausente), iguais em todos os braços. Sem `upscaler_mode`, a RC4 usa **performance (0,5)** (`crates/larp-game/src/settings.rs:102`, `crates/larp-hle/src/settings.rs:456`); a linha do contexto do FSR mostra o `max_render=` do contexto. Se TM.1 fixou um cap, uma escala ou uma FG originais, troque `frame_rate`, acrescente `upscaler_mode` ou troque `frame_generation` em **todas** as configurações, e anote a escala aplicada. O `menu_style.ini` (console, `stream_budget`, `card_budget`, painel, modo de tela) é **apagado** em cada restauração: console e orçamentos vêm sempre da linha de comando (`crates/larp-hle/src/settings.rs:546-548`; `apps/larp/src/run.rs:980-1097`). O modo de tela vem de `LARP_DISPLAY_MODE=borderless` no bloco 1.
 
 Console: a linha de comando sempre passa `--console`. Sem a opção, o programa usaria o console do menu, ou Series X (`apps/larp/src/main.rs:150-153`). O roteiro fixa **Series S** na base, a recomendação do upstream para 8 GB (`docs/recommended-settings.md:37`), e testa Series X no A4.
 
@@ -352,7 +352,7 @@ O manifesto de pipelines tem uma identidade que inclui o executável, os shaders
 | `720p` | `720p` | — | `--console series-s` | A4-720p |
 | `seriesx` | `base` | — | `--console series-x` | A4-seriesx |
 
-`--card-budget` e `--stream-budget` são opções de linha de comando, não variáveis, e não entram na identidade; por isso esses dois braços usam a referência `base`. Anote isso como premissa: se um deles mostrar `pipeline warm manifest: made under another build ...`, a rodada é inválida e é preciso uma referência própria.
+`--card-budget` e `--stream-budget` são opções de linha de comando, não variáveis, e não entram na identidade; por isso esses dois braços usam a referência `base`. Anote isso como premissa: se um deles mostrar `pipeline warm manifest: made under another build ...`, a rodada é inválida e é preciso uma referência própria. Compartilhar a referência também exige que esses braços não compilem mais no trecho medido que o `base`: compare `created_without_blob`, `shader_cache_misses` e as linhas com pipelines sendo feitos (§7).
 
 **Procedimento de aquecimento (idêntico para todas):**
 
@@ -395,7 +395,7 @@ $env:BENCH_GAME_EXE      = '<caminho completo do executável do jogo>'
 Set-Location $Pkg
 ```
 
-Se você joga com teclado e mouse, acrescente aqui as mesmas variáveis de controle do seu launcher habitual (`LARP_CONTROLS`, `LARP_PROMPTS` etc.). Elas entram na identidade do manifesto: têm de ser **iguais no aquecimento de todas as referências e em todas as rodadas**. Nunca mude este bloco no meio da etapa; se mudar, todas as referências precisam ser refeitas.
+Se você joga com teclado e mouse, acrescente aqui as mesmas variáveis de controle do seu launcher habitual (`LARP_CONTROLS`, `LARP_PROMPTS` etc.). `LARP_CONTROLS_INI` é diferente: como caminho de arquivo, fica fora da identidade (lista `PLACES`, `crates/larp-gpu/src/pipeline/manifest.rs:86-98`), mas o conteúdo do arquivo muda os controles; se usar, aponte sempre para o mesmo arquivo e não o edite durante a etapa. Elas entram na identidade do manifesto: têm de ser **iguais no aquecimento de todas as referências e em todas as rodadas**. Nunca mude este bloco no meio da etapa; se mudar, todas as referências precisam ser refeitas.
 
 **Bloco 2 — PowerShell normal, logo depois do bloco 1.** Define as funções do roteiro (só existem nesta janela; nada é instalado).
 
@@ -572,7 +572,7 @@ function Save-Tentativa {
 }
 ```
 
-**Bloco 3 — PowerShell como administrador, no início de cada sessão.**
+**Bloco 3 — PowerShell como administrador, no início de cada sessão.** (Alternativa sem administrador: incluir seu usuário no grupo local `Performance Log Users` e entrar de novo no Windows; o PresentMon passa a poder abrir a sessão ETW numa janela normal.)
 
 ```powershell
 $Data = Get-Date -Format 'yyyy-MM-dd'
@@ -584,7 +584,7 @@ New-Item -ItemType Directory -Force "$Out\csv" | Out-Null
 function Start-Captura {
   param([Parameter(Mandatory)][string]$Stem, [Parameter(Mandatory)][int]$Segundos)
   $a = @('--process_name', 'larp.exe', '--output_file', "$Out\csv\$Stem.csv", '--hotkey', 'ALT+SHIFT+F11',
-         '--delay', '5', '--timed', "$Segundos", '--terminate_after_timed', '--stop_existing_session')
+         '--delay', '5', '--timed', "$Segundos", '--terminate_after_timed', '--session_name', 'LarpBench', '--stop_existing_session')
   "$(Get-Date -Format o)  $PM $($a -join ' ')" | Add-Content "$Out\presentmon-comandos.txt"
   & $PM @a
 }
@@ -593,13 +593,13 @@ function Start-Captura {
 function Start-CapturaA {
   param([Parameter(Mandatory)][string]$Stem)
   $a = @('--process_name', 'larp.exe', '--output_file', "$Out\csv\$Stem.csv", '--date_time',
-         '--timed', '3600', '--terminate_after_timed', '--stop_existing_session')
+         '--timed', '3600', '--terminate_after_timed', '--session_name', 'LarpBench', '--stop_existing_session')
   "$(Get-Date -Format o)  $PM $($a -join ' ')" | Add-Content "$Out\presentmon-comandos.txt"
   & $PM @a
 }
 ```
 
-Sobre o comando do PresentMon: é o comando fixo de BENCHMARKS §4, sem `--v2_metrics`, sem `--no_track_display` e sem `--no_track_gpu`, com três acréscimos: `--hotkey` (começar sem alt-tab; o PresentMon acrescenta `-1` ao nome do arquivo, e `Save-Tentativa` renomeia), `--stop_existing_session` (encerra uma sessão de captura que tenha ficado aberta) e, no cenário A, `--date_time` (BENCHMARKS §6). A tecla vale mesmo com a janela do jogo em foco. Cada linha usada fica em `<data>\presentmon-comandos.txt`.
+Sobre o comando do PresentMon: é o comando fixo de BENCHMARKS §4, sem `--v2_metrics`, sem `--no_track_display` e sem `--no_track_gpu`, com três acréscimos: `--hotkey` (começar sem alt-tab; o PresentMon acrescenta `-1` ao nome do arquivo, e `Save-Tentativa` renomeia), `--session_name LarpBench` com `--stop_existing_session` (a captura usa uma sessão ETW com nome próprio, e só uma sessão `LarpBench` que tenha ficado aberta é encerrada; a sessão padrão `PresentMon` de outra coleta não é tocada) e, no cenário A, `--date_time` (BENCHMARKS §6). A tecla vale mesmo com a janela do jogo em foco. Cada linha usada fica em `<data>\presentmon-comandos.txt`.
 
 **Nome dos arquivos:** `<data>_<ensaio>_<cenário>_<braço>_r<n>`, por exemplo `2026-12-14_A1_C_base_r2`. `r<n>` conta **tentativas** (r1, r2, r3, r4…), válidas ou não; a validade vai nas anotações (§9). Nunca reaproveite um nome.
 
@@ -636,7 +636,7 @@ Os trajetos são seus (§2.7); estas são as regras. As janelas e os `--delay`/`
 |---|---|---|---|---|
 | A | Partida com cache vazio, do lançamento até o controle liberado | até a linha `pipelines: every queued one is made, the title gets its input` (`make.rs:2041`) | o lançamento (`<stem>.inicio-utc.txt`) | `Start-CapturaA` |
 | B | **Parado**, câmera fixa, sem tocar no mouse/controle | 60 s | save B carregado e mundo completo | `Start-Captura -Segundos 60` |
-| C | **Área movimentada**: 60 s a pé e 60 s de carro pelo mesmo trecho, com trânsito e pedestres. O trajeto precisa durar pelo menos 125 s | 120 s | o primeiro passo a partir do save C | `Start-Captura -Segundos 120` |
+| C | **Área movimentada**: **65 s a pé** e depois **60 s de carro** pelo mesmo trecho, com trânsito e pedestres, ou seja, 5 s descartados + 120 s medidos = **125 s** no mínimo. Marque em `cenarios.md` o ponto de referência onde você entra no carro (cerca de 65 s após o primeiro passo) e use sempre o mesmo | 120 s | o primeiro passo a partir do save C | `Start-Captura -Segundos 120` |
 | D | **Direção rápida** por região que **não foi visitada nesta execução do jogo**, a velocidade máxima possível, em linha o mais reta possível, por pelo menos 95 s | 90 s | a primeira aceleração a partir do save D | `Start-Captura -Segundos 90` |
 | E | **Sessão longa**: roteiro fixo que mistura a pé, carro e passagens repetidas pelas áreas de C e D, sem menus, com pelo menos 50 min e 5 s | 3000 s | o primeiro movimento a partir do save E | `Start-Captura -Segundos 3000` |
 
@@ -690,15 +690,17 @@ Repetições: **3 tentativas válidas por braço e cenário**, alternando os bra
 | `stream3072` | `base` | `base` | — | `--console series-s --stream-budget 3072` |
 
 - **Cenários e ordem:** S5: C, rodízio dos cinco braços, três voltas. S6: D, idem.
-- **Por que esses valores:** `--card-budget 6144` reduz o budget que o layer considera (o menor entre ele e o do sistema, `crates/larp-gpu/src/cardmem.rs:95-102`) e, por isso, também o orçamento automático de streaming, que passa a ser 1/3 dele (`pager.rs:180-188`, `:229-235`). `--stream-budget 3072` fica acima do orçamento automático de uma placa de 8 GB (1/3 de no máximo 8 GiB) e abaixo do orçamento do título, porque o layer só reduz (`pager.rs:179,227-228`); valores abaixo do automático deixam o streaming sem memória e podem encerrar o jogo (`docs/setup-and-quickstart.md:80`). Ambos são ensaios separados, como pede o PHASE1 A4.
+- **Por que esses valores (sondas condicionais, TM.1):** `--card-budget 6144` reduz o budget que o layer considera (o menor entre ele e o do sistema, `crates/larp-gpu/src/cardmem.rs:95-102`) e, por isso, também o orçamento automático de streaming, um terço de `min(budget do processo limitado, VRAM física)`, alinhado (`pager.rs:168-188`, `:229-235`); só cria pressão se o budget do sistema no `base` estiver acima de 6144. `--stream-budget 3072` fica acima do orçamento automático de uma placa de 8 GB (1/3 de no máximo 8 GiB) e eleva o teto em relação a ele, desde que o orçamento do título seja maior: o layer só reduz e, com pedido maior ou igual ao do título, avisa `the budget asked for (...) is not below the title's, which stays` e mantém o do título (`pager.rs:236-262`). Um valor muito abaixo do automático pode deixar o streaming sem memória (`docs/setup-and-quickstart.md:80`). Ambos são ensaios separados, como pede o PHASE1 A4.
+- **Registrar o orçamento efetivo** de cada tentativa: o budget da linha `card memory` e, em `card6144`, o menor entre ele e 6144; o valor final de `pool budget lowered ... to N MB`. Se `card6144` mostrar um budget do sistema menor ou igual a 6144, ou `stream3072` mostrar o aviso `... is not below the title's, which stays`, o braço não testou o que devia: **inconclusivo** para aquele fator (não é rodada inválida); avise antes de continuar.
+- **Recusas são resultado, não invalidação (definido antes de medir):** as linhas `streamed memory: N refusals ...` e o aviso `... streamed loads were refused ...` entram na análise do braço, com contagem e horário. Eliminar uma janela por causa delas enviesaria o A4.
 - **Validar:** a linha `launch` mostra as opções do braço. `card6144`: `card memory: budget 6144 MB (--card-budget); the lower of it and the system's holds` (`cardmem.rs:101`) e `pool budget lowered ... (auto for this card's memory)`. `stream3072`: `pool budget lowered from N MB to 3072 MB (--stream-budget)`. `720p`: a imagem em 1280×720 e o `max_upscale` da linha do FSR; anote o que ela mostrar. `seriesx`: `--console series-x` na linha `launch`. Manifesto `loaded` em todos.
 - **O que olhar:** a série de `card memory` (LOCAL próprio contra o budget; NON_LOCAL sozinho não indica despejo), as linhas de recusa `streamed memory: N refusals of X MB in all for the title's budget and ...` (`pager.rs:1134-1160,1240`), o aviso `streamed memory: the title's budget of N MB was asked for at launch, and M streamed loads were refused ...` se aparecer (`pager.rs:1177-1189,1241-1243`) e o tempo de espera de GPU da linha periódica.
 
 ### A5 — P0.4: atribuição do teto e pressão de RAM (sem rodadas novas)
 
-Usa as tentativas de A1 nos cenários **A, C, D e E** (FG desligada, sem limitador além do `frame_rate = 240`). Nada para rodar; confira só que essas tentativas de A1 estão completas.
+Usa as tentativas de A1 nos cenários **A, C, D e E** (FG desligada, sem limitador além do `frame_rate` de TM.1). Nada para rodar; confira só que essas tentativas de A1 estão completas.
 
-- **O que olhar (a análise faz, mas você pode conferir):** ms preparando (CPU) × ms esperando pela GPU × `dropped per frame: <n> without a host pipeline (<m> being made)` (`host.rs:15227-15241`); a folga de commit na linha `memory:` de cada minuto (`host.rs:2357-2361`); o aviso `pipelines: Windows commit headroom fell below 4 GiB; pausing drawn-pipeline and quad mask variant retention to avoid OOM until it is back to 6 GiB` (`crates/larp-gpu/src/pipeline/make.rs:558`) e a retomada `pipelines: drawn-pipeline and quad mask variant retention ...` (`make.rs:449-459,518`).
+- **O que olhar (a análise faz, mas você pode conferir):** ms preparando (CPU) × ms esperando pela GPU × `dropped per frame: <n> without a host pipeline (<m> being made)` (`host.rs:15227-15241`); a folga de commit na linha `memory:` de cada minuto (`host.rs:2357-2361`); o aviso `pipelines: Windows commit headroom fell below 4 GiB; pausing drawn-pipeline and quad mask variant retention to avoid OOM until it is back to 6 GiB` (`crates/larp-gpu/src/pipeline/make.rs:558`) e a retomada ou nova pausa `pipelines: drawn-pipeline and quad mask variant retention resumed ...` / `... paused again ...` (`make.rs:560-568`, mensagem em `:565`; amostragem em `:449-459,518`).
 
 ### A6 — estabilidade (todas as sessões)
 
@@ -736,7 +738,7 @@ Marque a tentativa como inválida, anote o motivo e repita quando acontecer qual
 - Agility fora da configuração (linha `D3D12 runtime: asking Windows ...`);
 - a linha `launch` diferente da esperada para o braço, ou commit/hash diferentes;
 - mais de uma swap chain com presents na janela sem que a principal seja clara, ou `PresentMode` mudando no meio da janela (a análise confere);
-- aviso `... streamed loads were refused for it ...` (streaming sem memória, `pager.rs:1177-1189`) fora do esperado para o braço;
+- aviso `... streamed loads were refused for it ...` (streaming sem memória, `pager.rs:1177-1189`) **não** invalida: recusas e esse aviso são resultado do braço, sobretudo em A4, e eliminar a janela enviesaria o ensaio. Anote a contagem e o horário;
 - qualquer item de §2.4 fora do lugar (overlay ligado, limitador, driver ou plano de energia diferentes).
 
 Crash, travamento ou *device removed*: inválida **para FPS**, mas conta em A6.

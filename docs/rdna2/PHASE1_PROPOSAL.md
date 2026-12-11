@@ -92,7 +92,7 @@ Nada aqui muda código. Cada ensaio gera os dados que decidem quais itens da eta
 - **Coletar:**
   - ms preparando (CPU) × ms na GPU × draws descartados por pipeline em construção (`host.rs:15227-15241`);
   - folga de commit (`host.rs:2357-2361`);
-  - avisos de pausa por folga de commit dos pipelines retidos (`crates/larp-gpu/src/pipeline/make.rs:449-459`, `:518`; mensagem exata em `:558`).
+  - avisos de pausa por folga de commit dos pipelines retidos (`crates/larp-gpu/src/pipeline/make.rs:449-459`, `:518`; mensagem exata em `:558`) e de retomada ou nova pausa (`:560-568`, mensagem em `:565`).
 - **Saída:** se há pressão de **RAM/commit** em A, D ou E. Decide B4 e B5. Se o teto for de CPU de submissão, o trabalho vai para a P2 do ROADMAP, fora desta fase.
 
 ### A6. Estabilidade (todas as sessões acima)
@@ -128,7 +128,7 @@ Ordem de prioridade: VRAM → streaming → RAM → estabilidade. Para cada item
 | Campo | Conteúdo |
 |---|---|
 | Branch sugerida | `exp/residency-reclaim` (nova) |
-| Condição de entrada | A4 mostra uso próprio **acima do target** (`cardmem.rs:119`) por períodos sustentados **e** os heaps de peças contabilizados (`crates/larp-gpu/src/hostmem.rs:204-211`, `heap_of_pieces`/`heap_of_pieces_gone`) têm um reserva vazio relevante nesses momentos. Os totais atuais (`card memory`) só **indicam** pressão. Antes de mudar a política, é obrigatória evidência **específica dos bytes do reserva vazio**; a linha de memória do layer que traz os heaps é debug e não sai na build release (A1), então o primeiro passo do item é só a telemetria (abaixo) |
+| Condição de entrada | A4 mostra uso próprio **acima do target** (`cardmem.rs:119`) por períodos sustentados **e** os heaps de peças contabilizados (`crates/larp-gpu/src/hostmem.rs:204-211`, `heap_of_pieces`/`heap_of_pieces_gone`) têm um reserva vazio relevante nesses momentos. Os totais atuais (`card memory`) só **indicam** pressão. O target não aparece no log: é o budget efetivo menos `max(budget/16, 256 MiB)` (`cardmem.rs:117-121,133`), e o budget efetivo é o menor entre `--card-budget` e o do sistema (`cardmem.rs:95-102`). A linha `card memory, the system's count` (`host.rs:2262-2269`) traz o budget do sistema (WDDM), então, sem `--card-budget`, o target se infere dela por essa conta; com `--card-budget`, use o menor dos dois. Para medir o target diretamente, a telemetria do passo (1) abaixo deve trazê-lo. Antes de mudar a política, é obrigatória evidência **específica dos bytes do reserva vazio**; a linha de memória do layer que traz os heaps é debug e não sai na build release (A1), então o primeiro passo do item é só a telemetria (abaixo) |
 | Onde mexer | `crates/larp-gpu/src/heaps.rs:294-310` (`put_back`: hoje libera um heap vazio só se já houver outro vazio do mesmo tipo, ou seja, mantém um reserva por tipo); consultar `cardmem::figures()`/`target` (`cardmem.rs:185`, `:119`) para decidir |
 | Justificativa / evidência | auditoria §3: falta descartar o último reserva quando o uso passa do budget. O PR upstream #2712 fazia isso e foi fechado sem merge. O Trinity tem porta opt-in (`4bbb60a`, `LARP_OVERBUDGET_RECLAIM`) |
 | Forma provável | (1) telemetria: incluir os bytes de reserva vazios numa linha **info**, visível na build release (por exemplo a de `card memory`, `host.rs:2262-2269`), porque a linha de budget (`cardmem.rs:355`) é debug; sem variável nova. (2) política: com o uso acima do target, `put_back` libera também o reserva; atrás de "budget < 10 GiB" |
