@@ -145,7 +145,7 @@ Teste obrigatório do PR #376: `pipeline::blobs::tests::legacy_windows_blobs_are
 | Teste | `emit::buffer_tests::gpu::host_float_tests::med3_bit2_matches_baseline_for_all_permutations_and_edge_cases` |
 | Alvo / como repetir | `larp-shader --lib` (`cargo test -p larp-shader --lib --locked`, com o mesmo ambiente de `build-rc4.cmd`); resultado do alvo: 153 passed, 1 failed, 4 ignored |
 | Mensagem | `assertion left == right failed: hardware med3 signed zeros (v, -0, +0) NaN input 0x7fc00000: expected lo=0x80000000, got 0x00000000` (`left: 0`, `right: 2147483648`), em `crates\larp-shader\src\emit\buffer_tests.rs:1083:33` |
-| Hardware | AMD Radeon RX 6600 (driver 32.0.21045.29003), Ryzen 5 5500, Windows 11 Home build 26300. O backend que falhou é o de **hardware**; o de WARP do mesmo teste não falhou |
+| Hardware | AMD Radeon RX 6600 (driver 32.0.21045.29003), Ryzen 5 5500, Windows 11 Home build 26300. O backend que falhou é o de **hardware**; o log não determina o resultado de WARP para o caso que falhou, porque a asserção do backend de hardware vem antes e interrompe a comparação (`buffer_tests.rs:680-694,869-882,1073-1085`) |
 | Caminho testado | `LARP_HOST_FLOAT` bit 2 (`med3` → clamp), **NVIDIA-only em runtime**: a seleção exige `VendorId == 0x10de` (`crates/larp-gpu/src/host.rs:3281-3292`; `docs/environment-variables.md:184`). O teste chama o caminho rápido diretamente, sem passar por essa seleção (`buffer_tests.rs:406-416,1073-1085`) |
 | Log | `P:\larp-build\test-workspace-nff.log` (fora do repositório), linhas 1681 (`FAILED`) e 1686-1699 (pânico e resumo do alvo) |
 | Fonte | tag base `2554c234`, worktree limpa |

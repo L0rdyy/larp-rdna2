@@ -63,14 +63,15 @@ Get-FileHash shader-replace.sha256.txt -Algorithm SHA256
 ## 4. Captura (PresentMon)
 
 - **Ferramenta**: **PresentMon console 2.3.1** ([manual da versão](https://github.com/GameTechDev/PresentMon/blob/v2.3.1/README-ConsoleApplication.md)). Registre o SHA-256 do executável. Trocar de versão exige refazer a linha de base, porque nomes e definições de colunas mudam entre versões. Comando fixo:
-  `PresentMon-2.3.1-x64.exe --process_name larp.exe --output_file <arq>.csv --delay <d> --timed <s> --terminate_after_timed`
-  Os valores de `<d>` e `<s>` vêm da tabela de cenários (§6). Registre a linha exata usada.
+  `PresentMon-2.3.1-x64.exe --process_name larp.exe --output_file <arq>.csv --delay <d> --timed <s> --date_time --terminate_after_timed`
+  Os valores de `<d>` e `<s>` vêm da tabela de cenários (§6). Registre a linha exata usada. O [roteiro da etapa A](STAGE_A_RUNBOOK.md) §3 acrescenta `--hotkey ALT+SHIFT+F11` em B–E (inicia a captura sem alt-tab; o arquivo ganha o sufixo `-1`) e `--session_name LarpBench --stop_existing_session` (uma sessão ETW com nome próprio, para não encerrar a de outra coleta); as demais opções ficam iguais.
 - **Esquema do CSV**: use o esquema **padrão** do 2.3.1 e **não** passe `--v2_metrics`. Sem essa opção, o CSV traz `MsBetweenPresents`, `MsBetweenDisplayChange`, `MsUntilDisplayed`, `MsGPUBusy`, `AllowsTearing`, `PresentMode` e `SwapChainAddress`, mas **não** `DisplayedTime` ([cabeçalhos emitidos](https://github.com/GameTechDev/PresentMon/blob/v2.3.1/PresentMon/CsvOutput.cpp#L270-L326)). Com `--v2_metrics`, `DisplayedTime` aparece, mas os dois intervalos usados aqui somem. O CSV escreve `NA` em `MsUntilDisplayed` quando o frame não tem horário de exibição, e em `MsBetweenDisplayChange` quando o intervalo é zero ([valores](https://github.com/GameTechDev/PresentMon/blob/v2.3.1/PresentMon/CsvOutput.cpp#L429-L476)). **Frame exibido** = `MsUntilDisplayed` numérico. Não use `--no_track_display` nem `--no_track_gpu`, que removem essas colunas.
 - **Frames do app × gerados**: `--track_frame_type` (opção beta) acrescenta a coluna `FrameType`. Ela **depende de instrumentação da aplicação ou do driver** com o provider Intel-PresentMon, e nada garante que o larp ou o runtime FSR/FG emitam essa instrumentação.
   - **FG desligada** (todos os ensaios do P0): todos os frames são do app; não use `--track_frame_type`.
   - **FG ligada**: rode uma vez com `--track_frame_type`. Se a coluna vier vazia, constante ou incoerente com a taxa esperada, **registre "app/gerado: indisponível"** e reporte só a taxa exibida. Não estime a separação.
 - **Processo e swap chain**: filtrar por `larp.exe`. Se houver mais de uma swap chain (`SwapChainAddress`), usar a de maior número de presents e registrar o endereço. Registre também `PresentMode` e `AllowsTearing`, e invalide a rodada se o modo mudar no meio da janela.
 - **Janela útil** (§6): a duração da tabela é a **janela medida**. Em B–E, os 5 s de estabilização são **adicionais**: `--delay 5` os descarta a partir do início do trajeto, e `--timed` é igual à duração da tabela.
+- **Relógio comum**: registre o offset UTC da máquina de captura junto ao CSV. O analisador converte o primeiro e o último `TimeInDateTime` da swap chain selecionada em UTC. Em B–E, use esse intervalo observado para conferir as amostras de compilação no `play.log`. Em A, use o marcador de controle liberado para recortar o CSV.
 - **Fórmulas**: todas em **milissegundos**, a unidade das colunas do CSV, e sempre as mesmas. `N` é o número de intervalos válidos na janela e `Σms` é a soma deles.
 
   | Métrica | Fórmula / série | Observação |
@@ -83,6 +84,7 @@ Get-FileHash shader-replace.sha256.txt -Algorithm SHA256
   | **0,1% low** | igual, com os 0,1% maiores | reporte também `N`: janelas curtas têm poucas amostras |
   | **P95 / P99** | percentis da série exibida, em ms | — |
   | **Travamentos** | intervalos exibidos > 100 ms e > 250 ms, por minuto de janela útil | — |
+- **Convenções de cálculo** (as de `tools/rdna2/analyze-presentmon.ps1`, para reproduzir os números): 1% e 0,1% low = `1000 / média` dos `k` maiores intervalos da série exibida, com `k = max(1, ⌈N × 0,01⌉)` e `k = max(1, ⌈N × 0,001⌉)`; P95/P99 por posição mais próxima (*nearest-rank*), o elemento `⌈p/100 × N⌉` da série em ordem crescente, sem interpolação; travamentos por minuto = contagem / (janela em s / 60). Só o `NA` escrito pelo PresentMon conta como descarte: célula vazia, texto, `NaN` ou infinito tornam o arquivo inválido, com a posição do erro.
 - **GPU**: `MsGPUBusy` mede o tempo de trabalho ativo da GPU. **Não é a "espera pela GPU"** que o upstream registra (#4650). A espera e o tempo de preparação vêm da linha periódica do `play.log` (§5).
 
 ## 5. Telemetria do próprio larp (`play.log`)
@@ -122,11 +124,11 @@ Os ensaios P0.2–P0.4 mantêm o FSR ligado em todos os braços. Este par vem an
 | Igual nos dois braços | mesmo save, perfil (`console`), saída, FG **desligada**, cap, opções do título, mesmo runtime FSR presente | — |
 | Validação | `play.log` **sem** contexto de FSR | `runs=<provider>` presente (`fsr.rs:330-344`) |
 
-Registre a resolução interna efetiva de cada braço. A diferença de resolução interna faz parte do contraste, por isso o par reproduz o sintoma mas sozinho não identifica a causa. Use uma referência aquecida por braço (§3). Cenários: B e C, e também D se a hipótese de memória estiver em jogo.
+Registre a resolução interna efetiva de cada braço. A diferença de resolução interna faz parte do contraste e limita a atribuição da causa. Verifique primeiro a **magnitude** (FPS exibido de R1 na faixa de 7–8 FPS) e depois a **queda ao ligar** (intervalo do FPS exibido de R1 inteiro abaixo do de R0 na leitura descritiva). Sobreposição deixa o contraste inconclusivo. Diferenças de pacing são achados separados. Preserve console, saída, cap, escala e runtime originais quando conhecidos e mantenha FG desligada. Se o relato original usava FG ligada, reproduza essa condição em um ensaio separado. Use uma referência aquecida por braço (§3). Comece com B e C e acrescente D se a hipótese de memória estiver em jogo.
 
 ### 6.2 Ensaios do ROADMAP P0
 
-- **P0.2**: FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`, **com uma referência aquecida por braço**. Se os dois braços registrarem **o mesmo `runs=`**, o A/B de versões é **inconclusivo**, mesmo que o valor seja conhecido: a variável não mudou o que rodou.
+- **P0.2**: FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`, **com uma referência aquecida por braço**. Se os dois braços registrarem **o mesmo `runs=`**, o A/B de versões é **inconclusivo**, mesmo que o valor seja conhecido: a variável não mudou o que rodou. O braço pinado precisa mostrar `runs=` com a versão 3.1.x; o `selected=` da linha do override só confirma o pedido.
 - **P0.3**: um fator de pressão por vez; `--card-budget` em ensaio separado.
 - **P0.4**: atribuição do teto.
 

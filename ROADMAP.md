@@ -6,11 +6,11 @@ Evidências: [docs/rdna2/TECHNICAL_AUDIT.md](docs/rdna2/TECHNICAL_AUDIT.md). Med
 Revisão 2 (2026-12-11): ajustado conforme a revisão do Codex no PR #1. Revisão 3 (2026-12-11): P0.1b (reprodução off × FSR), uma referência aquecida por braço no P0.2 e Agility 1.620 como configuração do ensaio.
 
 **Estado (2026-12-11):**
-- **Etapa de documentação encerrada.** O PR #1 passou por 4 rodadas de revisão do Codex. A rodada 4 aprovou com uma ressalva, já corrigida. O mantenedor autorizou o merge em `develop`.
+- **Fase 0 integrada.** O [PR #1](https://github.com/L0rdyy/larp-rdna2/pull/1) entrou em `develop` no merge `2bf881a8`. A ressalva da rodada 4 foi corrigida em `a30773bd`.
 - **Build de referência:** concluída (P0.1).
 - **Medições:** nenhuma ainda.
 - **Próxima fase:** Fase 1, conforme [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md).
-  - **Etapa A:** linha de base e ensaios só com variáveis de ambiente (P0.1b, P0.2, P0.3, P0.4), executados pelo mantenedor na RX 6600.
+  - **Etapa A:** [roteiro e piloto](docs/rdna2/STAGE_A_RUNBOOK.md) a partir do [Draft PR #2](https://github.com/L0rdyy/larp-rdna2/pull/2). O piloto em C compara `r0`, `base` e `fsr31` com FG desligada, mede FPS exibido e pacing e relaciona o CSV com o `play.log` em UTC. A captura depende da autorização para executar. Os cenários completos cobrem P0.1b–P0.4.
   - **Etapa B:** experimentos de código em `exp/*`, priorizando VRAM, RAM, streaming e estabilidade, só para as hipóteses que a etapa A confirmar.
 
 Regras para todos os itens:
@@ -31,7 +31,7 @@ Prioridades: **P0** diagnóstico e reprodução, que bloqueiam o resto; **P1** m
 ### P0.1b Reproduzir o sintoma: upscaler do layer off × FSR
 - **Justificativa**: o diagnóstico nasceu da queda para 7–8 FPS ao ligar o upscaling. Os ensaios P0.2–P0.4 mantêm o FSR ligado em todos os braços, então nenhum deles reproduz esse contraste.
 - **Ensaio**: [BENCHMARKS §6.1](docs/rdna2/BENCHMARKS.md). Braço R0 com `upscaler = off` (fica o upscaler do título, que renderiza a **dois terços** da saída, `crates/larp-game/src/settings.rs:399-405`; não é resolução nativa). Braço R1 com `upscaler = fsr`, validado por `runs=`. Mesmo save, perfil, saída, FG desligada e cap; resolução interna efetiva registrada nos dois; uma referência de cache aquecida por braço.
-- **Saída**: se a queda se reproduz e com que tamanho. Os ensaios P0.2–P0.4 **atribuem a causa**; este par só confirma o sintoma, porque a diferença de resolução interna faz parte do contraste.
+- **Saída**: verificar a magnitude de 7–8 FPS no R1 e se o intervalo de FPS exibido de R1 fica abaixo do de R0. Os ensaios P0.2–P0.4 investigam as hipóteses levantadas pelo contraste.
 - **Riscos**: nenhum (medição).
 
 ### P0.2 Validar qual FSR roda e quanto custa (H2), sem mudar código
@@ -95,3 +95,14 @@ Prioridades: **P0** diagnóstico e reprodução, que bloqueiam o resto; **P1** m
 - **P4.3** Acompanhar `agent/residency-low-vram-default` (`2c83d1b6`): não muda o padrão numa RX 6600 que reporta ≥7 GiB e não exige retradução.
 - **P4.4** Sincronizar o `main` do fork e revisar semanalmente as branches `agent/*` de memória.
 - **P4.5** Guia em português da RX 6600 a partir do perfil validado em P1.1.
+
+### Evidência para decidir a ordem dos experimentos
+
+| Frente | O que observar na etapa A | Comparação a retomar depois da medição |
+|---|---|---|
+| Upscaling | A2/A3, FPS sem FG, escala e `runs=` efetivo | O pin de FSR do ChekWL já pode ser ensaiado com o override da RC4 |
+| VRAM e streaming | A4 em C/D, `LOCAL`/budget, `NON_LOCAL`, recusas do pager e P99 | Reclaim do heap reserva do Trinity exige medir bytes recuperáveis. O backoff do aura e o limite de leituras do iceboerg00 dependem de evidência de pressão ou contenção |
+| RAM de 16 GB | A5 em A/D/E, folga de commit do sistema, commit do processo e atividade de PSO/DirectStorage | Workers condicionados à folga de commit do aura só entram se houver pressão coincidente com a atividade dos workers |
+| CPU/GPU e pacing | A5, preparação da CPU, espera pela GPU no log, `MsGPUBusy`, 1% low e P99 do mesmo trecho | Comparar o pacing do aura com `crates/larp-gpu/src/frame.rs` se os dados indicarem irregularidade de apresentação |
+
+Os SHAs, a sobreposição com a RC4 e as diferenças de hardware dos relatos estão em [FORK_COMPARISON.md](docs/rdna2/FORK_COMPARISON.md).
