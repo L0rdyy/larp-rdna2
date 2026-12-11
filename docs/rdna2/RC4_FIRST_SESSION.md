@@ -93,7 +93,7 @@ Só meça se o aquecimento salvar a referência e o `play.log` confirmar `runs=3
 
 ## 4. Guardar dados e registrar validade
 
-- Abra a pasta que o script indicar em `P:larp-benchuns`. Guarde o **CSV bruto do PresentMon, `play.log`, `stdout.txt`, `run.json` e `capture-arguments.txt`**, inclusive quando houver erro ou crash. Não edite os arquivos brutos. Guarde observações fora deles.
+- Abra a pasta que o script indicar em `P:\larp-bench\runs`. Guarde o **CSV bruto do PresentMon, `play.log`, `stdout.txt`, `run.json` e `capture-arguments.txt`**, inclusive quando houver erro ou crash. Não edite os arquivos brutos. Guarde observações fora deles.
 - Depois de conferir trajeto, manifesto e provider, troque apenas `review.txt` para `sim` ou `nao`. Registre a tentativa inválida e seu motivo antes de repetir. Incremente `-Attempt` dentro de cada braço. `-Attempt 1` é só a primeira passagem. Complete três válidas por braço para comparar faixas de resultados.
 - Para consolidar preliminarmente os dados em arquivos separados, execute o comando abaixo. Preserve os brutos para reanalisar após a revisão independente. Ele não inicia a RC4 nem altera as capturas.
 
