@@ -83,6 +83,7 @@ Workers de PSO: com 16 GB o padrão é 4 (`crates/larp-gpu/src/pipeline/make.rs:
 - Correções AMD na base (parte da chave de cache): `LARP_NO_LIVE_QUADS` (`environment-variables.md:200`, confirmado em RX 6600), `LARP_HEAP_FIRST_LANE` (`:202`), `LARP_COHERENT_VIEWS` (`:201`), `LARP_LOOP_EXIT` e `LARP_JOIN_EDGES` (`:198-199`, medidos em RX 7900 XT), `LARP_DEFER_DISCARDS` (experimental, `:183`).
 - Fora da base: `agent/flat-uav-barrier-20261207` (`e60de8a5`), fence de UAV em `s_barrier` para escritas `global_*`. É correção de corretude, que pede a reprodução de um erro e implica Cache: FULL.
 - FP16 nativo: o PR upstream #759 está aberto. O fork Trinity portou como opt-in (`a862c2f`).
+- **Teste de GPU que falha nesta máquina (registrado, não alterado)**: `med3_bit2_matches_baseline_for_all_permutations_and_edge_cases` (`larp-shader`) falha no backend de hardware da RX 6600: com entrada NaN e limites `-0`/`+0`, a placa devolve `+0` onde o teste espera `-0`. O teste exercita o caminho `LARP_HOST_FLOAT` bit 2, que em runtime só é ativado em NVIDIA (`crates/larp-gpu/src/host.rs:3281-3292`), então não indica regressão do jogo em AMD. Evidências completas (mensagem, hardware, log `P:\larp-build\test-workspace-nff.log`) em [BUILD_GUIDE §4](BUILD_GUIDE.md).
 
 ## 6. Pipeline D3D12, PSO e cache de pipelines
 
