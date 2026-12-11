@@ -20,14 +20,15 @@ O braço `base` é ao mesmo tempo a linha de base do A1, o braço R1 do A2 e o b
 
 ### TM.1 Decisões pendentes (responda numa linha antes de começar)
 
-Primeiro, **anote as condições em que você viu os 7–8 FPS**, até onde lembrar: console, resolução, upscaler e escala do upscaler, cap de FPS, geração de quadros (FG), runtime do FSR (versão da pasta `fsr\`, se foi o oficial da AMD) e versão do larp. Cada condição **conhecida é mantida** nos três braços. Uma condição desconhecida recebe o padrão da tabela, e a trilha passa a testar esse padrão, não necessariamente o que você viu: o relatório diz qual foi o caso.
+Primeiro, **anote as condições em que você viu os 7–8 FPS**, até onde lembrar: console, resolução, upscaler e escala do upscaler, cap de FPS, geração de quadros (FG), runtime do FSR (versão da pasta `fsr\`, se foi o oficial da AMD) e versão do larp. Use as condições originais que a tabela permite e registre os padrões adotados. Os três braços usam a RC4 de referência e FG desligada.
 
 | Escolha | Justificativa | Alternativa | Recomendação |
 |---|---|---|---|
 | **Console** | Sem `--console`, o programa usaria o console do menu ou Series X (`apps/larp/src/main.rs:150-153`). Series S é a recomendação do upstream para 8 GB (`docs/recommended-settings.md:37`) | Series X. O mesmo documento relata 2 a 12 FPS com Series X em placas de 8 GB, ou seja, a queda para 7–8 FPS pode ter vindo daí | **O console com que você viu os 7–8 FPS.** Se não souber, Series S; Series X fica para o A4 |
 | **Cap (`frame_rate`)** | O cap também define o **passo mínimo do relógio do jogo** (`crates/larp-game/src/settings.rs:386-396`): trocá-lo muda o que está sendo testado. `240` é o maior valor aceito e serve como cap alto comum, para o limite do jogo não esconder o limite real. A coluna `SyncInterval` do CSV registra o pedido de sincronia ao apresentar, que o driver pode não seguir | Deixar a chave ausente (padrão do título) | **O cap original, se souber.** Se não, **240**, como **condição do piloto** (anote que não é a do relato) |
 | **Escala do upscaler (`upscaler_mode`)** | Com a chave ausente, a RC4 usa **performance (0,5)** (`crates/larp-game/src/settings.rs:102`, `crates/larp-hle/src/settings.rs:456`). O `r0` (upscaler do título) renderiza a 2/3 da saída, então `base` × `r0` muda o provider **e** a escala | `quality` (0,667), próxima da escala do `r0` | **A escala original, se souber.** Se não, chave ausente (0,5). Em todo caso, anote a escala aplicada e o `max_render=` da linha do contexto (§7) |
-| **FG (`frame_generation`)** | Desligada: o FPS exibido mede quadros renderizados | A FG original, se estava ligada (anote; muda o que o FPS exibido conta) | **off**, salvo se a queda foi vista com FG ligada |
+| **Saída (`resolution`)** | A resolução da saída muda o tamanho dos alvos de renderização e o custo do upscaling | Usar 1920×1080 como condição padrão do piloto | A saída original, se conhecida. Caso contrário, **1920×1080** |
+| **FG (`frame_generation`)** | Na RC4, a geração depende do upscaling do layer (`docs/environment-variables.md:80`). Com FG desligada, os três braços medem apenas quadros renderizados pelo app | Se o relato usava FG ligada, a reprodução dessa condição exige um ensaio separado | **off** nos três braços |
 | **`--card-budget 6144`** (só A4, fora desta trilha) | **Sonda condicional.** O layer usa o menor entre o pedido e o budget do sistema (`crates/larp-gpu/src/cardmem.rs:95-102`): 6144 só cria pressão se o budget do sistema, visto na linha `card memory` do `base`, estiver **acima** dele. O orçamento automático de streaming cai junto: um terço de `min(budget do processo limitado, VRAM física)`, alinhado (`crates/larp-gpu/src/pager.rs:168-188`) | 7168 (pressão menor) ou 5120 (maior, com risco de faltar memória para o streaming) | **6144 se o budget do sistema no `base` for maior**; senão, cerca de 3/4 do budget visto. Decidir de vez só antes do A4 |
 | **`--stream-budget 3072`** (só A4, fora desta trilha) | **Sonda condicional.** Fica acima do automático desta placa (no máximo 1/3 de 8 GiB), então eleva o teto em relação a ele, **desde que o orçamento do título seja maior que 3072**: o layer só reduz e, com um pedido maior ou igual ao do título, avisa `the budget asked for (...) is not below the title's, which stays` e mantém o do título (`crates/larp-gpu/src/pager.rs:236-262`) | 3584, mais perto do orçamento do título. Um valor muito abaixo do automático pode deixar o streaming sem memória (`docs/setup-and-quickstart.md:80`), o que não proíbe todo valor abaixo dele | **3072**, se o título pedir mais que isso (confira na linha `pool budget lowered` do `base`) |
 | **Runtime do FSR** | O SDK v2.4.0 é oficial da AMD e oferece FSR 4.1.2 nas RX 6000 e FSR 3.1.6, então o A3 compara duas versões reais | O runtime oficial com que você viu a queda, se souber a versão: ele reproduz o relato. Pacotes de terceiros, não | **O runtime original, se oficial e conhecido.** Se não, **v2.4.0**, anotando que a troca muda o que está sendo testado |
@@ -35,10 +36,10 @@ Primeiro, **anote as condições em que você viu os 7–8 FPS**, até onde lemb
 Responda copiando e ajustando esta linha (no PR ou para o coordenador). Marque cada valor como `original` (o do relato) ou `padrao` (escolha do piloto):
 
 ```text
-Decisões: console=series-s (padrao); frame_rate=240 (padrao); upscaler_mode=ausente (padrao); fg=off (original); fsr=2.4.0 (padrao); card_budget=6144; stream_budget=3072
+Decisões: console=series-s (padrao); resolution=1920x1080 (padrao); frame_rate=240 (padrao); upscaler_mode=ausente (padrao); fg=off (fixo); fg_original=desconhecida; fsr=2.4.0 (padrao); card_budget=6144; stream_budget=3072
 ```
 
-Se TM.1 fixar um cap, uma escala ou uma FG originais, troque as chaves correspondentes em `config\base\settings.ini` e `config\r0\settings.ini` (§2.8) antes da preparação; as duas configurações só podem diferir em `upscaler`.
+Se TM.1 fixar a resolução, o cap ou a escala originais, ajuste as chaves correspondentes em `config\base\settings.ini` e `config\r0\settings.ini` (§2.8) antes da preparação. As duas configurações só podem diferir em `upscaler` e ambas usam `frame_generation = off`.
 
 ### TM.2 Desenho
 
@@ -104,15 +105,17 @@ Captura: `Start-Captura -Stem '<data>_A0_C_<braço>_r<n>' -Segundos 120`. Tentat
 **Entrega:** como em §10, com a linha de decisões de TM.1 em `P:\larp-bench\<data>\decisoes.txt` (fora do `anotacoes.csv`, que precisa começar pelo cabeçalho de §9). Resumo por braço, só com as tentativas válidas (§11):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A0_C_*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" -Summary
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A0_C_*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" -Summary '-CaptureUtcOffset:-03:00'
 ```
+
+Substitua `-03:00` pelo `fuso_captura` do `ambiente.txt` da sessão, mantendo o argumento unido (§11).
 
 ### TM.4 O que cada resultado leva a fazer
 
 A trilha responde a duas perguntas, nesta ordem:
 
-1. **Reprodução.** O FPS exibido do `base` (mediana e intervalo) fica na magnitude do relato, 7–8 FPS, com as condições de TM.1? É uma leitura **absoluta** do `base`, não um contraste. Se a magnitude não aparecer, não há queda para diagnosticar com estas condições.
-2. **Diagnóstico**, só se reproduziu: o que muda entre os braços.
+1. **Magnitude.** O FPS exibido do `base` (mediana e intervalo) fica na faixa do relato, 7–8 FPS, com as condições de TM.1?
+2. **Queda ao ligar.** Se o `base` está nessa faixa, veja se todo o intervalo de FPS exibido de `base` fica abaixo do intervalo de `r0`. Só esse contraste direcional reproduz a queda ao ligar nas condições do piloto. Use o contraste com `fsr31` para orientar o diagnóstico.
 
 Regras de leitura:
 
@@ -128,8 +131,9 @@ Regras de leitura:
 
 | Resultado | Leitura (vale para este piloto) | Próximo passo |
 |---|---|---|
-| `base` fora da magnitude do relato | A queda **não se reproduz** com estas condições | Pare. P0.2/P0.3 voltam para revisão ([PHASE1_PROPOSAL](PHASE1_PROPOSAL.md) A2). Repita a trilha com a condição original que ficou no padrão (console, cap, escala, runtime), se for conhecida. Depois, cenário D |
-| Reproduziu e `base` ≈ `r0` (sobrepostos) | A queda aparece com e sem o upscaler do layer: ele não é o candidato principal **neste** conjunto | **A4** (memória) e cenário D |
+| `base` fora da faixa do relato | A magnitude ficou sem reprodução nestas condições | Pause P0.2/P0.3 e revise A2 ([PHASE1_PROPOSAL](PHASE1_PROPOSAL.md)). Confira console, saída, cap, escala e runtime originais antes de repetir |
+| `base` na faixa e intervalos de `base` e `r0` sobrepostos | Magnitude observada no `base`, contraste inconclusivo. Registre ambos em 7–8 FPS somente se os dois intervalos estiverem nessa faixa | Complete as repetições de TM.2 antes de atribuir a queda ao A2 |
+| `base` na faixa e intervalo de `r0` abaixo do de `base` | Diferença na direção oposta à do relato | Revise as condições de reprodução antes dos ensaios de causa |
 | Reproduziu, `base` < `r0`, `fsr31` acima do `base` sem sobreposição, `runs=` válidos (regra acima) | Indício de efeito do **provider** (versão automática × 3.1.x) no conjunto testado | **Perfil**, sem código: recomendar `LARP_FSR_VERSION=3.1` no perfil RX 6600 (ROADMAP P1.3). Mudar o padrão por placa só com dados de mais placas |
 | Reproduziu, `base` < `r0`, `fsr31` entre `base` e `r0` | Benefício **parcial** do pin no piloto; não separa causas | Perfil (FSR 3.1) como hipótese **e** A4 |
 | Reproduziu, `base` < `r0`, `fsr31` ≈ `base`, com LOCAL perto do budget, NON_LOCAL subindo ou o aviso de colapso | Indícios de **pressão de VRAM** com o FSR ligado, nas duas versões | **A4** (720p, Series X, `--card-budget`, `--stream-budget`) e depois B1–B3 da etapa B |
@@ -226,7 +230,7 @@ New-Item -ItemType Directory -Force P:\larp-bench\tools, P:\larp-bench\pkg\bin\D
    Get-ChildItem P:\larp-bench\pkg\bin\D3D12\*.dll | ForEach-Object { $_.Name; $_.VersionInfo.FileVersion; (Get-FileHash $_.FullName).Hash; (Get-AuthenticodeSignature $_.FullName).Status }
    ```
    A versão do `D3D12Core.dll` tem de ser `1.620.x`; a assinatura, `Valid`, da Microsoft (conferida no passo 3 por `Test-PacoteDll`).
-3. **Runtime do FSR** (AMD, oficial). Use o FSR SDK **v2.4.0** (`https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0`; as notas da versão listam FSR Upscaling 4.1.2 com suporte às RX 6000 e FSR 3.1.6). Baixe pelo navegador, da pasta `Kits/FidelityFX/signedbin` da tag `v2.4.0`, os três arquivos `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` e `amd_fidelityfx_framegeneration_dx12.dll` (botão *Download raw file*) para `P:\larp-bench\dl\fsr\`, e copie-os para `P:\larp-bench\pkg\bin\fsr\` (pasta padrão, `docs/environment-variables.md:97`).
+3. **Runtime do FSR** (AMD, oficial). Use o runtime oficial escolhido em TM.1. Para o padrão [FSR SDK v2.4.0](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0), que oferece FSR Upscaling 4.1.2 na RX 6000 e 3.1.6, obtenha as DLLs da pasta `Kits/FidelityFX/signedbin` dessa tag. Se escolheu outra versão oficial, use os artefatos assinados da tag correspondente. Guarde `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` e `amd_fidelityfx_framegeneration_dx12.dll` em `P:\larp-bench\dl\fsr\` e copie para `P:\larp-bench\pkg\bin\fsr\` (pasta padrão, `docs/environment-variables.md:97`). Se a versão escolhida tiver outro layout, confira a compatibilidade com a RC4 antes de prosseguir.
    Depois, cole os blocos 1 e 2 de §3 (o `<id>` ainda pode ficar como está) e confira o pacote inteiro:
    ```powershell
    Test-PacoteDll
@@ -267,7 +271,7 @@ No início de **cada** sessão, depois de colar o bloco 1 de §3 (ele define `$O
 ```powershell
 & {
   'data: ' + (Get-Date -Format o)
-  'fuso_captura: ' + (Get-Date).ToString('zzz')   # -CaptureUtcOffset da análise do cenário A (§11)
+  'fuso_captura: ' + (Get-Date).ToString('zzz')   # -CaptureUtcOffset da análise dos CSVs (§11)
   'fonte: ' + (git -C P:\larp-build\rc4-src rev-parse HEAD)
   'fonte limpo: ' + [string]::IsNullOrEmpty((git -C P:\larp-build\rc4-src status --porcelain))
   Get-FileHash P:\larp-bench\pkg\bin\larp.exe, P:\larp-bench\pkg\bin\D3D12\*.dll, P:\larp-bench\pkg\bin\fsr\*.dll -Algorithm SHA256 | Format-Table Hash, Path -AutoSize | Out-String -Width 300
@@ -336,7 +340,7 @@ frame_rate = 240
 | `r0` | `upscaler = off` (fica o upscaler do título, a 2/3 da saída) | `settings.rs:399-405` |
 | `720p` | `resolution = 1280x720` | `settings.rs:359-384` |
 
-As demais opções ficam no padrão do título (chave ausente), iguais em todos os braços. Sem `upscaler_mode`, a RC4 usa **performance (0,5)** (`crates/larp-game/src/settings.rs:102`, `crates/larp-hle/src/settings.rs:456`); a linha do contexto do FSR mostra o `max_render=` do contexto. Se TM.1 fixou um cap, uma escala ou uma FG originais, troque `frame_rate`, acrescente `upscaler_mode` ou troque `frame_generation` em **todas** as configurações, e anote a escala aplicada. O `menu_style.ini` (console, `stream_budget`, `card_budget`, painel, modo de tela) é **apagado** em cada restauração: console e orçamentos vêm sempre da linha de comando (`crates/larp-hle/src/settings.rs:546-548`; `apps/larp/src/run.rs:980-1097`). O modo de tela vem de `LARP_DISPLAY_MODE=borderless` no bloco 1.
+As demais opções ficam no padrão do título (chave ausente), iguais em todos os braços. Sem `upscaler_mode`, a RC4 usa **performance (0,5)** (`crates/larp-game/src/settings.rs:102`, `crates/larp-hle/src/settings.rs:456`), e a linha do contexto do FSR mostra o `max_render=`. Na trilha mínima, ajuste `resolution`, `frame_rate` e `upscaler_mode` em `base` e `r0` conforme TM.1. Mantenha `frame_generation = off` e anote a escala aplicada. No roteiro completo, siga a resolução da tabela do ensaio. O `menu_style.ini` (console, `stream_budget`, `card_budget`, painel, modo de tela) é **apagado** em cada restauração. Console e orçamentos vêm da linha de comando (`crates/larp-hle/src/settings.rs:546-548`, `apps/larp/src/run.rs:980-1097`). O modo de tela vem de `LARP_DISPLAY_MODE=borderless` no bloco 1.
 
 Console: a linha de comando sempre passa `--console`. Sem a opção, o programa usaria o console do menu, ou Series X (`apps/larp/src/main.rs:150-153`). O roteiro fixa **Series S** na base, a recomendação do upstream para 8 GB (`docs/recommended-settings.md:37`), e testa Series X no A4.
 
@@ -491,21 +495,29 @@ function Test-PacoteDll {
     'fsr\amd_fidelityfx_upscaler_dx12.dll'        = $amd
     'fsr\amd_fidelityfx_framegeneration_dx12.dll' = $amd
   }
-  $bin = "$Pkg\bin"
-  $j = Get-ChildItem -LiteralPath $bin -Recurse -Force -Attributes ReparsePoint | Select-Object -First 1
+  $bin = [IO.Path]::GetFullPath("$Pkg\bin")
+  $dir = [IO.DirectoryInfo]::new($bin)
+  while ($null -ne $dir) {
+    $item = Get-Item -LiteralPath $dir.FullName -Force -ErrorAction Stop
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      throw "pasta de pacote inválida ou com junção/link: $($dir.FullName)"
+    }
+    $dir = $dir.Parent
+  }
+  $j = Get-ChildItem -LiteralPath $bin -Recurse -Force -Attributes ReparsePoint -ErrorAction Stop | Select-Object -First 1
   if ($j) { throw "junção ou link em ${bin}: $($j.FullName)" }
-  $dlls = @(Get-ChildItem -LiteralPath $bin -Recurse -File -Force | Where-Object { $_.Extension -ieq '.dll' } |
+  $dlls = @(Get-ChildItem -LiteralPath $bin -Recurse -File -Force -ErrorAction Stop | Where-Object { $_.Extension -ieq '.dll' } |
     ForEach-Object { $_.FullName.Substring($bin.Length + 1) })
   $extras = @($dlls | Where-Object { -not $esperado.Contains($_) })
   if ($extras.Count) { throw "DLLs fora do esperado em ${bin}: $($extras -join ', ')" }
   foreach ($d in 'D3D12', 'fsr') {
-    $outros = @(Get-ChildItem -LiteralPath "$bin\$d" -Force | Where-Object { $_.Extension -ine '.dll' })
+    $outros = @(Get-ChildItem -LiteralPath "$bin\$d" -Force -ErrorAction Stop | Where-Object { $_.PSIsContainer -or $_.Extension -ine '.dll' })
     if ($outros.Count) { throw "arquivos fora do esperado em $bin\${d}: $($outros.Name -join ', ')" }
   }
   foreach ($rel in $esperado.Keys) {
     $f = Join-Path $bin $rel
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "falta $f" }
-    $sig = Get-AuthenticodeSignature -LiteralPath $f
+    $sig = Get-AuthenticodeSignature -LiteralPath $f -ErrorAction Stop
     if ($sig.Status -ne 'Valid') { throw "${rel}: assinatura $($sig.Status) ($($sig.StatusMessage))" }
     $subj = $sig.SignerCertificate.Subject
     if ($subj -notmatch "(^|, )CN=$($esperado[$rel])(,|$)" -or $subj -notmatch "(^|, )O=$($esperado[$rel])(,|$)") { throw "${rel}: editor inesperado ($($sig.SignerCertificate.Subject))" }
@@ -557,7 +569,7 @@ function Show-Conferencia {
   "== recusas do pager (linhas): " + @(Select-String -LiteralPath $Log -SimpleMatch -Pattern "for the title's budget and").Count
   $mk = @(Select-String -LiteralPath $Log -Pattern '\(([1-9]\d*) being made\)')
   "== linhas periódicas com pipelines sendo feitos: $($mk.Count) (confira o horário contra a janela medida)"
-  $mk | Select-Object -First 3 | ForEach-Object { "  $($_.LineNumber): $($_.Line)" }
+  $mk | ForEach-Object { "  $($_.LineNumber): $($_.Line)" }
 }
 
 function Save-Tentativa {
@@ -584,7 +596,7 @@ New-Item -ItemType Directory -Force "$Out\csv" | Out-Null
 function Start-Captura {
   param([Parameter(Mandatory)][string]$Stem, [Parameter(Mandatory)][int]$Segundos)
   $a = @('--process_name', 'larp.exe', '--output_file', "$Out\csv\$Stem.csv", '--hotkey', 'ALT+SHIFT+F11',
-         '--delay', '5', '--timed', "$Segundos", '--terminate_after_timed', '--session_name', 'LarpBench', '--stop_existing_session')
+         '--delay', '5', '--timed', "$Segundos", '--date_time', '--terminate_after_timed', '--session_name', 'LarpBench', '--stop_existing_session')
   "$(Get-Date -Format o)  $PM $($a -join ' ')" | Add-Content "$Out\presentmon-comandos.txt"
   & $PM @a
 }
@@ -599,7 +611,7 @@ function Start-CapturaA {
 }
 ```
 
-Sobre o comando do PresentMon: é o comando fixo de BENCHMARKS §4, sem `--v2_metrics`, sem `--no_track_display` e sem `--no_track_gpu`, com três acréscimos: `--hotkey` (começar sem alt-tab; o PresentMon acrescenta `-1` ao nome do arquivo, e `Save-Tentativa` renomeia), `--session_name LarpBench` com `--stop_existing_session` (a captura usa uma sessão ETW com nome próprio, e só uma sessão `LarpBench` que tenha ficado aberta é encerrada; a sessão padrão `PresentMon` de outra coleta não é tocada) e, no cenário A, `--date_time` (BENCHMARKS §6). A tecla vale mesmo com a janela do jogo em foco. Cada linha usada fica em `<data>\presentmon-comandos.txt`.
+Sobre o comando do PresentMon: use o esquema padrão de BENCHMARKS §4. Nos cenários B–E, `--hotkey` inicia a captura sem alt-tab e acrescenta `-1` ao nome, que `Save-Tentativa` renomeia. Todos os cenários usam `--session_name LarpBench --stop_existing_session` para limitar o encerramento a uma sessão ETW com esse nome e `--date_time` para gravar `TimeInDateTime` no CSV. A tecla vale com a janela do jogo em foco. `presentmon-comandos.txt` registra o comando e seu lançamento. Para localizar os presents medidos, use os horários do CSV (§11).
 
 **Nome dos arquivos:** `<data>_<ensaio>_<cenário>_<braço>_r<n>`, por exemplo `2026-12-14_A1_C_base_r2`. `r<n>` conta **tentativas** (r1, r2, r3, r4…), válidas ou não; a validade vai nas anotações (§9). Nunca reaproveite um nome.
 
@@ -616,7 +628,7 @@ Sobre o comando do PresentMon: é o comando fixo de BENCHMARKS §4, sem `--v2_me
 5. Vá até o marcador de início (§5), **aperte ALT+SHIFT+F11 e comece o trajeto no mesmo instante**. Os primeiros 5 s não entram (estabilização); a janela medida vem depois.
 6. Faça o trajeto até o PresentMon terminar sozinho (a janela dele volta ao prompt). Use um cronômetro de celular: 5 s + a janela.
 7. Saia pelo menu do jogo (ou Alt+F4 se não houver opção). Espere a janela normal mostrar `larp terminou`.
-8. Janela normal: `Save-Tentativa -Stem $Stem`. Leia a conferência (§7) e preencha a linha da tentativa (§9).
+8. Janela normal: `Save-Tentativa -Stem $Stem`. Obtenha `PrimeiroPresentUtc` e `UltimoPresentUtc` da swap chain analisada (§11) e compare com os marcadores UTC de compilação (§7). Preencha a linha da tentativa (§9).
 9. Espere 30 s e passe à próxima.
 
 ### Cenário A (partida a frio)
@@ -721,9 +733,11 @@ Usa as tentativas de A1 nos cenários **A, C, D e E** (FG desligada, sem limitad
 | `FSR: overriding upscaler version` | só no braço `fsr31` | ausente em `fsr31`: pare A3 |
 | `(--card-budget)` / `pool budget lowered` | conforme o braço (§6) | inválida |
 | `every queued one is made` | uma vez por execução; anote `created_without_blob` e `shader_cache_misses` (`make.rs:2026-2041`) | valores muito diferentes entre braços com referência aquecida: confira a referência |
-| `(N being made)` na linha periódica, N > 0 (`host.rs:15230-15236`) | nenhuma dentro da janela medida, em B–E | compilação no trecho: inválida para FPS; se só um braço compila, refaça a referência dele |
+| `(N being made)` na linha periódica, N > 0 (`host.rs:15230-15236`) | em B–E, confira o horário UTC das linhas entre `PrimeiroPresentUtc` e `UltimoPresentUtc` do CSV (§11) | marcador no intervalo observado: inválida para FPS. Se só um braço tiver o marcador, refaça a referência dele |
 | `commit headroom fell below 4 GiB`, `session watch: frames wait for the GPU` | podem aparecer: são dados, não erros | anote o horário |
 | `device removed`, `panicked` | nenhuma | crash: A6 |
+
+`(N being made)` é uma amostra periódica. Uma janela sem marcador ainda pode ter compilação entre amostras. Guarde o CSV e o log com os horários originais para a conferência.
 
 Os horários do `play.log` estão em UTC (sufixo `Z`). Os do CSV com `--date_time` estão no horário local da máquina, **sem fuso** no arquivo; por isso o fuso vai no `ambiente.txt` (`fuso_captura`, §2.5) e a análise o recebe explicitamente (§11). Não mude o fuso do Windows durante a etapa.
 
@@ -738,6 +752,7 @@ Marque a tentativa como inválida, anote o motivo e repita quando acontecer qual
 - Agility fora da configuração (linha `D3D12 runtime: asking Windows ...`);
 - a linha `launch` diferente da esperada para o braço, ou commit/hash diferentes;
 - mais de uma swap chain com presents na janela sem que a principal seja clara, ou `PresentMode` mudando no meio da janela (a análise confere);
+- nos cenários B–E, intervalo em UTC indisponível para a conferência ou marcador positivo de compilação dentro do intervalo observado (§7);
 - aviso `... streamed loads were refused for it ...` (streaming sem memória, `pager.rs:1177-1189`) **não** invalida: recusas e esse aviso são resultado do braço, sobretudo em A4, e eliminar a janela enviesaria o ensaio. Anote a contagem e o horário;
 - qualquer item de §2.4 fora do lugar (overlay ligado, limitador, driver ou plano de energia diferentes).
 
@@ -772,16 +787,19 @@ Uma vez, em `P:\larp-bench\`: `cenarios.md`, `shader-replace.sha256.txt` e a pas
 
 ## 11. Análise dos CSVs (opcional para você; os agentes rodam)
 
-`tools/rdna2/analyze-presentmon.ps1` lê os CSVs do PresentMon 2.3.1 e calcula as métricas de BENCHMARKS §4 (FPS de apresentação e exibido, % descartados, 1% e 0,1% low, P95/P99, travamentos por minuto), com o primeiro intervalo exibido da janela fora. Ele só lê arquivos: não abre o jogo nem o `larp.exe`. As regras de cálculo estão no cabeçalho do script.
+`tools/rdna2/analyze-presentmon.ps1` calcula as métricas de BENCHMARKS §4 a partir dos CSVs do PresentMon 2.3.1. Para capturas com `TimeInDateTime`, use o `fuso_captura` de `ambiente.txt` da sessão em todos os comandos. Os exemplos usam `-03:00`. Mantenha a opção e o valor no mesmo argumento ao chamar `powershell.exe -File`. Se o lote reunir offsets diferentes, gere um resultado por sessão.
 
 ```powershell
 Set-Location '<pasta do repositório>'
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" -OutCsv "P:\larp-bench\<data>\metricas.csv"
+# B–E: confira os limites UTC observados antes de marcar a validade em anotacoes.csv.
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\<stem>.csv" '-CaptureUtcOffset:-03:00'
+# métricas B–E por tentativa:
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_[BCDE]_*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" '-CaptureUtcOffset:-03:00' -OutCsv "P:\larp-bench\<data>\metricas.csv"
 # mediana e intervalo por ensaio/cenário/braço, só com as tentativas válidas:
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A1_C_*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" -Summary
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A1_C_*.csv" -Anotacoes "P:\larp-bench\<data>\anotacoes.csv" -Summary '-CaptureUtcOffset:-03:00'
 # cenário A: recorte até o marcador (horário UTC da linha do play.log),
 # com o fuso da captura (fuso_captura do ambiente.txt, §2.5)
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\<stem>.csv" -Until 2026-12-14T17:22:05.123456Z -CaptureUtcOffset -03:00
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\<stem>.csv" -Until 2026-12-14T17:22:05.123456Z '-CaptureUtcOffset:-03:00'
 ```
 
 O resumo (`-Summary`) só aceita rodar com `-Anotacoes` e agrega apenas os CSVs com `valida = sim` em `anotacoes.csv` (coluna `arquivo` = nome do CSV sem extensão), sem erro e sem invalidação detectada pelo próprio script (`PresentMode` mudando na janela, série exibida vazia, captura mais curta que 95 % da janela do cenário). Os demais saem na coluna `Excluidos`, com o motivo. Um braço com **menos de 3 tentativas válidas** recebe o aviso `não interprete`: complete as tentativas antes de ler o resultado. Célula vazia, texto, `NaN` ou infinito no CSV não viram número nem descarte: o arquivo sai com a coluna `Erro` (arquivo, linha e coluna) e o restante do lote é analisado.

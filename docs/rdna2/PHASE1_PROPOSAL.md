@@ -60,8 +60,8 @@ Nada aqui muda código. Cada ensaio gera os dados que decidem quais itens da eta
   - **R0:** `upscaler = off` em `settings.ini`/F10. Fica o upscaler do título a 2/3 da saída.
   - **R1:** `upscaler = fsr`.
   - Uma referência aquecida por braço.
-- **Validar:** R1 tem `runs=` no `play.log`; R0 não tem contexto de FSR.
-- **Saída:** se a queda se reproduz nesta máquina e em quais cenários. **Se não se reproduzir, P0.2/P0.3 e a etapa B voltam para revisão** antes de qualquer código.
+- **Validar:** R1 tem `runs=` no `play.log`, R0 mantém o upscaler do título e ambos usam FG desligada.
+- **Saída:** registrar separadamente o FPS de R1 na faixa de 7–8 e o contraste direcional R1 abaixo de R0, conforme BENCHMARKS §6.1. Se o contraste ficar inconclusivo ou apontar na outra direção, revise A2 antes de P0.2/P0.3 e da etapa B.
 
 ### A3. P0.2 — qual FSR roda (só variável)
 
