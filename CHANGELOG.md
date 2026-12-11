@@ -2,6 +2,12 @@
 
 Mudanças deste fork em relação à base upstream. Formato inspirado em [Keep a Changelog](https://keepachangelog.com/). As mudanças do upstream estão nas release notes do próprio upstream.
 
+## [Não lançado] — Preparação da Fase 1, etapa A
+
+- O roteiro usa horários absolutos do PresentMon em A–E e cruza os presents medidos em UTC com as amostras de compilação do `play.log`.
+- O analisador exporta o primeiro e o último present em UTC e valida o offset da captura. O teste sintético cobre a chamada via Windows PowerShell 5.1 com fuso negativo.
+- O piloto fixa a geração de quadros em `off` nos três braços e exige diferença direcional para reproduzir a queda ao ligar o upscaling. A preparação inclui a conferência do caminho do pacote e das assinaturas das DLLs.
+
 ## [Não lançado] — Revisão 4 do PR #1 (2026-12-11)
 
 ### Corrigido (só documentação)
