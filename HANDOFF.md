@@ -2,7 +2,7 @@
 
 Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve conseguir continuar só com este arquivo.
 
-Última atualização: 2026-12-11. Fase 0 integrada e preparação da etapa A da Fase 1 retomada.
+Última atualização: lote da segunda rodada publicado no Draft PR #2 e material de bancada preparado localmente.
 
 ## 0. Estado atual: etapa de documentação encerrada
 
@@ -19,7 +19,8 @@ Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve c
 - **Próxima fase (Fase 1):** [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md).
   - Primeiro vêm as medições de linha de base e os ensaios sem mudanças de código (variáveis de ambiente, F10/`settings.ini` e opções de linha de comando; P0.1b, P0.2, P0.3), executados pelo mantenedor na RX 6600.
   - Depois, os experimentos de código em `exp/*`, priorizando VRAM, RAM, streaming e estabilidade.
-- **Retomada da etapa A:** o Claude parou no [Draft PR #2](https://github.com/L0rdyy/larp-rdna2/pull/2), cabeça `296a6176`. As [pendências da rodada 2](https://github.com/L0rdyy/larp-rdna2/pull/2#pullrequestreview-6299435582) foram tratadas localmente na branch `docs/fase1-etapa-a-bradock`, baseada nessa cabeça. O roteiro mantém FG desligada, exige contraste direcional para reproduzir a queda dos 7–8 FPS e cruza os limites UTC do CSV com as amostras de compilação do log. O analisador aceita o offset negativo via `powershell.exe -File` e rejeita minutos acima de 59. A correção do analisador ainda deve passar por revisão independente do Claude ou Gemini.
+- **Retomada da etapa A:** o Claude parou no [Draft PR #2](https://github.com/L0rdyy/larp-rdna2/pull/2), cabeça `296a6176`. As [pendências da rodada 2](https://github.com/L0rdyy/larp-rdna2/pull/2#pullrequestreview-6299435582) foram tratadas em `7e82160e`, `7f1be2c6` e `2c0cef35`, publicados por fast-forward em `origin/docs/fase1-etapa-a`. O PR está em Draft com cabeça `2c0cef35`, aguardando revisão independente do Claude ou Gemini. Na publicação, passaram as 73 verificações sintéticas, o parser dos 19 blocos PowerShell e o `git diff --check`.
+- **Material para a bancada:** [guia curto](docs/rdna2/RC4_BENCH_QUICKSTART.md) com a sequência de cenários e a coleta, e [investigação da RC4](docs/rdna2/RC4_DIAGNOSTICS.md) com funções, commits dos forks e condições para avançar. Os dois documentos estão na branch local `docs/rc4-bancada`, baseada na cabeça publicada. A build e os shaders existem em P:. Os caminhos do pacote de bancada, Agility, FSR e PresentMon ainda precisam ser preparados. A captura na RX 6600 cabe ao mantenedor.
 
 ## 1. Base fixada
 
@@ -40,8 +41,9 @@ Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve c
 | `main` | espelho do `main` upstream | não mexer além de sincronizar com o upstream | — |
 | `develop` | `2554c234` (tag base) | PR #1 integrado em `2bf881a8` | integração do fork |
 | `docs/missao-1-auditoria` | `develop` | PR #1 integrado | documentação da Fase 0 |
-| `docs/fase1-etapa-a` | `develop` | Draft PR #2 em `296a6176` | roteiro e analisador do Claude |
-| `docs/fase1-etapa-a-bradock` | `296a6176` | local, pendente de revisão independente | correções da rodada 2 do PR #2 |
+| `docs/fase1-etapa-a` | `develop` | remota em `2c0cef35`; worktree original do Claude em `296a6176` | Draft PR #2 |
+| `docs/fase1-etapa-a-bradock` | `296a6176` | ponta local `2c0cef35` publicada na branch do Draft por fast-forward | lote autorizado da rodada 2 |
+| `docs/rc4-bancada` | `2c0cef35` | local | guia curto, investigação e passagem de trabalho |
 | `exp/streaming-budget` | `2554c234` | vazia (= base) | orçamento de streaming e VRAM para 8 GB (ROADMAP P1) |
 | `exp/upscaler-path` | `2554c234` | vazia (= base) | caminho FSR em RDNA 2 (ROADMAP P0/P1) |
 | `exp/pso-cache` | `2554c234` | vazia (= base) | workers/compilação de PSO com 16 GB de RAM (ROADMAP P2) |
@@ -83,6 +85,7 @@ Bloqueios restantes:
 - Proposta da Fase 1: [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md)
 - Protocolo de benchmark: [docs/rdna2/BENCHMARKS.md](docs/rdna2/BENCHMARKS.md)
 - Roteiro da etapa A (passo a passo para o mantenedor): [docs/rdna2/STAGE_A_RUNBOOK.md](docs/rdna2/STAGE_A_RUNBOOK.md)
+- Guia curto da bancada e diagnóstico: [RC4_BENCH_QUICKSTART](docs/rdna2/RC4_BENCH_QUICKSTART.md), [RC4_DIAGNOSTICS](docs/rdna2/RC4_DIAGNOSTICS.md)
 - Notas RDNA 2: [docs/rdna2/RDNA2_OPTIMIZATION.md](docs/rdna2/RDNA2_OPTIMIZATION.md)
 - Arquitetura (resumo do fork): [docs/rdna2/ARCHITECTURE.md](docs/rdna2/ARCHITECTURE.md)
 - Perfil experimental: [profiles/rx6600-8gb.example.ini](profiles/rx6600-8gb.example.ini) (não é lido pelo programa; indica em que arquivo, F10 ou CLI vai cada opção)
@@ -92,7 +95,7 @@ Bloqueios restantes:
 
 ## 6. Próximos passos (em ordem)
 
-1. Revisar os commits locais da retomada e incorporá-los ao Draft PR #2 quando o mantenedor autorizar o push. Claude ou Gemini revisa o analisador.
+1. Claude ou Gemini revisa o Draft PR #2 na cabeça `2c0cef35`. Para reassumir a implementação, confira o estado do PR e do workspace original, que ficou na cabeça anterior. O guia e a análise estão nos commits de `docs/rc4-bancada`, com base na cabeça publicada.
 2. Fase 1, etapa A (mantenedor, na RX 6600; plano em [PHASE1_PROPOSAL](docs/rdna2/PHASE1_PROPOSAL.md) §2, passo a passo em [STAGE_A_RUNBOOK](docs/rdna2/STAGE_A_RUNBOOK.md)): executar o `larp.exe` local com o jogo do próprio usuário. Montar o pacote de teste na configuração do ensaio: Agility 1.620 (conferido), runtime FSR, `LARP_SHADER_REPLACE`. Registrar versões e hashes (BENCHMARKS §1).
 3. Na RX 6600, capturar a **linha de base** pelo protocolo de BENCHMARKS (cenários A–E), com `play.log` (FSR `runs=`, orçamento de streaming, linhas `card memory` e de commit) e PresentMon.
 4. Executar o P0 do ROADMAP (P0.1b, P0.2, P0.3, P0.4). Só depois abrir trabalho de código nas `exp/*`, na ordem da [PHASE1_PROPOSAL](docs/rdna2/PHASE1_PROPOSAL.md) §3, e somente para as hipóteses que as medições confirmarem.
