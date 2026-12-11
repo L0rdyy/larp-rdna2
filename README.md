@@ -1,4 +1,4 @@
-> **Fork Larp RDNA2 Edition (L0rdyy/larp-rdna2):** documentação do fork, focado em RX 6600 / RDNA 2, em [README-RDNA2.md](README-RDNA2.md). O conteúdo abaixo é o README original do upstream, sem alterações.
+> **Fork Larp RDNA2 Edition (L0rdyy/larp-rdna2), nota acrescentada em 2026-12-11:** documentação do fork, focado em RX 6600 / RDNA 2, em [README-RDNA2.md](README-RDNA2.md). O conteúdo abaixo é o README original do upstream, sem alterações.
 
 # LarpCity (`larp`)
 

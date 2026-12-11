@@ -1,110 +1,83 @@
 # ROADMAP — Larp RDNA2 Edition
 
 Base: `v1.3.1-amd-rc.4` (`2554c234`). Hardware-alvo: RX 6600 8 GB, 16 GB de RAM, Windows 11 (a máquina da Missão 1 tem Ryzen 5 5500).
-Evidências completas: [docs/rdna2/TECHNICAL_AUDIT.md](docs/rdna2/TECHNICAL_AUDIT.md). Protocolo de medição: [docs/rdna2/BENCHMARKS.md](docs/rdna2/BENCHMARKS.md).
+Evidências: [docs/rdna2/TECHNICAL_AUDIT.md](docs/rdna2/TECHNICAL_AUDIT.md). Medição: [docs/rdna2/BENCHMARKS.md](docs/rdna2/BENCHMARKS.md).
+
+Revisão 2 (2026-12-11): ajustado conforme a revisão do Codex no PR #1.
 
 Regras para todos os itens:
-- Nenhum benefício aqui é medido; são expectativas qualitativas. Um item só sai de "proposto" com benchmark A/B na RX 6600 pelo protocolo e revisão independente ([AGENTS-RDNA2.md](AGENTS-RDNA2.md)).
-- Uma mudança por branch/PR (bisect limpo). Mudanças só para AMD ficam atrás de `is_amd()` (`crates/larp-gpu/src/host.rs:17890`). Não tocar no escopo de blobs do PR #376 (`crates/larp-gpu/src/pipeline/blobs/tests.rs:252` precisa continuar passando).
-- Mudança de tradutor ou shader = Cache: FULL (invalida traduções) e deve ser anunciada.
+- Nenhum benefício aqui foi medido. Um item só sai de "proposto" com benchmark A/B na RX 6600 e revisão independente ([AGENTS-RDNA2.md](AGENTS-RDNA2.md)).
+- Uma mudança por branch/PR. Mudanças só para AMD ficam atrás de `is_amd()` (`crates/larp-gpu/src/host.rs:17890`). Não tocar no escopo de blobs do PR #376 (`crates/larp-gpu/src/pipeline/blobs/tests.rs:252`).
+- Mudar o tradutor ou os shaders é Cache: FULL e precisa ser anunciado.
 
-Prioridades: **P0** bloqueia diagnóstico ou causa a pior regressão relatada; **P1** grande impacto provável em 8 GB; **P2** impacto provável em CPU/RAM; **P3** ganho incerto ou mudança grande; **P4** qualidade de vida/documentação.
+Prioridades: **P0** diagnóstico e reprodução, que bloqueiam o resto; **P1** memória de vídeo em 8 GB, condicionada ao P0; **P2** atribuição de CPU/RAM e experimentos derivados; **P3** mudanças grandes ou de ganho incerto; **P4** documentação e acompanhamento do upstream.
 
 ---
 
-## P0 — Destravar build e diagnosticar o "7–8 FPS com upscaling"
+## P0 — Build, linha de base e diagnóstico dos 7–8 FPS
 
-### P0.1 Build reproduzível da base
-- **Justificativa**: sem binário compilado a partir do fonte não há linha de base. Binários da comunidade são proibidos.
-- **Evidência**: `P:\larp-build\build-release.log`, ``error: linker `link.exe` not found``; ausência de Windows SDK e dxc (`apps/larp/build.rs`, função `dxc()`).
-- **Benefício**: linha de base auditável (SHA-256 do `larp.exe`).
-- **Riscos**: instalação global do VS Build Tools e do SDK (precisa de autorização; espaço em C:).
-- **Testes**: `cargo build --release --locked -p larp`; `cargo test --workspace`.
-- **Rollback**: desinstalar o Build Tools; apagar `P:\larp-tools` e `P:\larp-build`.
+### P0.1 Build reproduzível da base — **feito em 2026-12-11**
+- **Resultado**: `cargo build --release --locked -p larp` da tag base, sem alterações, exit 0, em 161 s. SHA-256 do `larp.exe`: `0d6f00101b8894d278f3053086c03633c3acb26ab3324b5d0e95881f41543e0a`. Detalhes em [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md).
+- **Próximo**: incluir no pacote de teste o Agility SDK (`D3D12Core.dll` 1.620), o runtime do FSR (versão e SHA-256 registrados) e `LARP_SHADER_REPLACE` apontando para os shaders compilados.
 
-### P0.2 Identificar a versão do FSR em uso na RX 6600 e fixar FSR 3.1 para teste (sem mudar código)
-- **Justificativa**: o runtime escolhe a versão **mais nova** oferecida (`crates/larp-gpu/src/fsr.rs:8-9`, `:166-170`). O fork ChekWL relata FSR 4.x escolhido numa RX 6600, e o FSR 4 é um upscaler ML pensado para RDNA 4. O override `LARP_FSR_VERSION` existe (`fsr.rs:278-296`), mas não está documentado.
-- **Benefício esperado**: se H2 se confirmar, recupera boa parte da queda com upscaling.
-- **Riscos**: nenhum no código (só variável de ambiente). Visual: o FSR 3.1 tem qualidade inferior ao FSR 4.
-- **Testes**: cenários A–C de BENCHMARKS, `LARP_FSR_VERSION` vazio vs `3.1`. Conferir no `play.log` a linha `FSR: overriding upscaler version`.
-- **Rollback**: remover a variável.
-- **Código depois de confirmado (P1.3)**: padrão FSR 3.1 em RDNA 1/2 atrás de `is_amd()` + detecção de arquitetura, e documentar `LARP_FSR_VERSION` em `docs/environment-variables.md`.
+### P0.2 Validar qual FSR roda e quanto custa (H2), sem mudar código
+- **Justificativa**: a versão é decidida na criação do contexto (`crates/larp-gpu/src/fsr.rs:260-346`). `LARP_FSR_VERSION` (`fsr.rs:278-296`) aceita o nome exato ou um prefixo seguido de ponto e é ignorada sem aviso se a versão não estiver listada. O relato ChekWL (RX 6600, 5600X, 32 GB, SDK 2.4.0) é indício, não prova, e a AMD declara suporte a FSR 4.1.2 nas RX 6000.
+- **Ensaio**: runtime do FSR fixo (versão e SHA-256 das DLLs); braço A sem a variável; braço B com `LARP_FSR_VERSION=3.1`. Cada braço é validado pela linha `the title's upscaler context made ... runs=<provider>` (`fsr.rs:330-344`); `runs=?` torna a rodada inconclusiva. Perfil, saída, escala e FG ficam iguais nos dois braços.
+- **Benefício esperado**: saber se a versão do FSR explica parte da queda.
+- **Riscos**: nenhum no código.
+- **Rollback**: remover a variável, o que devolve a seleção automática.
 
-### P0.3 Confirmar ou descartar transbordo de VRAM com upscaling (H1)
-- **Justificativa**: assinatura idêntica documentada (`docs/environment-variables.md:204`, #4650: 25,9 → 7,7 FPS, espera de GPU de 98 ms numa placa de 8 GB); Series X 4K em 8–12 GB dá 2–12 FPS (`crates/larp-hle/src/settings/recommend.rs:260`). O Ryzen 5 5500 limita a RX 6600 a PCIe 3.0 x8.
-- **Benefício**: decide se o trabalho vai para memória (P1) ou para o upscaler.
+### P0.3 Testar a pressão de memória (H1), um fator por vez
+- **Justificativa**: o código prevê o colapso acima do budget (`cardmem.rs:5-9`). O #4650 (RTX 3070 Ti, Proton, Series S, 1080p, upscaling nos dois braços, orçamento manual, uma sessão por condição) comparou a **prioridade do alias pool**, que a RC4 já liga por padrão (`residency.rs:108-128`). Não comparou o custo do upscaling.
+- **Ensaio**: FSR, versão, escala e FG fixos. Variar um fator por vez: saída (720p → 1080p), depois perfil (Series S → X). Registrar a série temporal da linha `card memory` (`host.rs:2262-2269`) e da linha periódica de fps/ms/CPU/GPU (`host.rs:15227-15241`). O uso compartilhado sozinho não identifica despejo: o que se procura é uso próprio no budget junto com tempo de GPU e frametime crescendo. `--card-budget` menor é um ensaio à parte, porque muda as decisões do layer e o orçamento automático de streaming (`pager.rs:168-188,229-235`).
 - **Riscos**: nenhum (medição).
-- **Testes**: matriz perfil {S, X} × saída {720p, 1080p} × upscaler {off, FSR3.1-performance}; registrar as linhas de memória do `play.log` (uso, budget, NON_LOCAL) e `LARP_CARD_TIMES` numa rodada separada.
-- **Rollback**: n/a.
 
-## P1 — Memória de vídeo em 8 GB
+### P0.4 Atribuir o teto de 20–30 FPS (CPU, GPU, esperas ou pacing)
+- **Justificativa**: `docs/recommended-settings.md:30` reúne relatos de que "the processor is the limit", mas isso ainda não foi verificado na RX 6600.
+- **Ensaio**: cenários B e C de BENCHMARKS sem FG e sem cap acima do título. Registrar da linha periódica: ms preparando (CPU), ms na GPU, draws por frame, draws descartados por pipeline em construção (`host.rs:15227-15241`); PresentMon (frametime, frames do app vs gerados); atividade de PSO e DirectStorage.
+- **Saída**: decidir se P2 (CPU) vem antes de P1 (memória).
 
-### P1.1 Perfil recomendado RX 6600 documentado e validado
-- **Justificativa**: a configuração conta mais que o código. O upstream recomenda Series S, saída 1080p, upscaler balanced e textura −1 para 8 GB (`docs/recommended-settings.md:37`).
-- **Evidência**: [profiles/rx6600-8gb.example.ini](profiles/rx6600-8gb.example.ini) (proposto, não ligado).
-- **Benefício**: elimina os casos de 4K/Series X/orçamento manual.
-- **Riscos**: valores errados para a maioria; o perfil é opt-in.
-- **Testes**: cenários A–E com o perfil vs padrão.
-- **Rollback**: não usar o arquivo.
+## P1 — Memória de vídeo em 8 GB (condicionada ao P0)
 
-### P1.2 Devolver heaps vazios quando a memória passa do budget (porta seletiva da ideia do #2712)
-- **Justificativa**: a base mantém um heap vazio por tipo e não devolve memória ativamente acima do budget (ver TECHNICAL_AUDIT §3). O PR #2712 foi fechado sem merge. O fork Trinity tem uma versão opt-in (`4bbb60a`, `LARP_OVERBUDGET_RECLAIM`).
-- **Evidência**: `crates/larp-gpu/src/heaps.rs`, `crates/larp-gpu/src/cardmem.rs:26-38` (classes; os pools vazios não aparecem como "cache").
-- **Benefício**: menos chance de o WDDM despejar o alias pool em picos.
-- **Riscos**: churn de criação/destruição de heaps (hitches); nova variável de ambiente (o AGENTS.md upstream exige plano para virar padrão ou ser removida).
-- **Testes**: sessão longa (cenário E), contagem de despejos e FPS 1% low; teste unitário da política de devolução.
-- **Rollback**: flag desligada / revert do commit.
+### P1.1 Perfil RX 6600 validado
+- **Evidência**: [profiles/rx6600-8gb.example.ini](profiles/rx6600-8gb.example.ini) (proposto, não lido pelo programa); linha de 8 GB em `docs/recommended-settings.md:37`.
+- **Testes**: cenários A–E com o perfil vs o padrão. **Rollback**: não usar o arquivo.
 
-### P1.3 FSR 3.1 por padrão em RDNA 1/2 (somente se P0.2 confirmar H2)
-- **Evidência**: `fsr.rs:166-170`, `:278-296`.
-- **Riscos**: detecção de arquitetura errada; uma placa RDNA 4 perderia o FSR 4 se a detecção falhar (a guarda tem de ser por arquitetura, não por "AMD").
-- **Testes**: unitário da escolha de versão por família; A/B visual e de FPS.
-- **Rollback**: `LARP_FSR_VERSION=default`/revert.
+### P1.2 Descartar o heap reserva sob pressão (só se o P0.3 mostrar despejo)
+- **Justificativa**: o pool já devolve heaps vazios excedentes e guarda um reserva por tipo (`crates/larp-gpu/src/heaps.rs:292-306`). Falta descartar esse reserva quando o uso passa do budget. O #2712 foi fechado sem merge; o Trinity tem uma porta opt-in (`4bbb60a`).
+- **Antes de propor código**: medir quantos bytes os reservas ocupam acima do budget e quanto custa realocá-los (hitches).
+- **Riscos**: churn de heaps; uma variável de ambiente nova exige plano para virar padrão ou ser removida.
+- **Testes**: cenário E; teste unitário da política. **Rollback**: revert.
 
-### P1.4 Avaliar `agent/flat-uav-barrier` e `agent/residency-low-vram-default` do upstream
-- **Justificativa**: correção de corretude (fence de UAV em escritas `global_*`, `e60de8a5`); a segunda não muda nada em 8 GB (limite de 7 GiB), mas pode chegar ao `main`.
-- **Riscos**: Cache: FULL (retradução); possível custo de barreira extra em RDNA 2.
-- **Testes**: A/B de FPS e procura de artefatos; cache frio.
-- **Rollback**: revert.
+### P1.3 Versão de FSR por placa (só com evidência do P0.2)
+- **Justificativa**: só se o P0.2 mostrar, **por versão e por placa**, que uma versão é pior na RX 6600. Uma guarda geral para RDNA 1/2 extrapolaria o teste: não fazer.
+- **Forma provável**: documentar a recomendação no perfil, no lugar de mudar o padrão. Mudança de código só com dados de mais placas.
+- **Rollback**: remover a variável / revert.
 
-## P2 — CPU e RAM (o teto de 20–30 FPS)
+## P2 — CPU e RAM (depois do P0.4)
 
 ### P2.1 Perfil de CPU em áreas movimentadas
-- **Justificativa**: o upstream afirma que o limite é o processador em todas as placas (`docs/recommended-settings.md:30`). A RX 6600 com Ryzen 5 5500 (6c/12t) disputa CPU com 4 workers de PSO (`crates/larp-gpu/src/pipeline/make.rs:2411-2426`) e 4 de DirectStorage (`crates/larp-hle/src/modules/dstorage.rs:556-575`).
-- **Benefício**: descobrir onde vai o tempo de CPU por frame antes de otimizar qualquer coisa.
-- **Riscos**: o Tracy (perfil `tracy`) altera o tempo. Usar só para localizar o problema e medir FPS com release.
-- **Testes**: cenário C (trânsito e multidão) com `tools/frame-report` e Tracy; ranking das funções.
-- **Rollback**: n/a.
+- Cenário C com `tools/frame-report` e Tracy (perfil `tracy`, só para localizar; FPS sempre medido no release). Workers de PSO (`pipeline/make.rs:2411-2426`) e de DirectStorage (`crates/larp-hle/src/modules/dstorage.rs:556-575`) registrados.
 
-### P2.2 Build otimizada para Zen 3 (`-C target-cpu=znver3`, LTO "fat", 1 codegen unit) como perfil separado
-- **Justificativa**: o fork ChekWL usa esse perfil (`969ef65`) porque "the title is CPU-bound". Hoje o release usa `lto = "thin"` (`Cargo.toml`, `[profile.release]`).
-- **Benefício**: ganho de CPU pequeno a moderado (não medido).
-- **Riscos**: binário que não roda em CPUs antes de Zen 3 (precisa de nome e perfil próprios); build mais lenta.
-- **Testes**: A/B cenário C, mesmo commit, release vs zen3.
-- **Rollback**: não usar o perfil.
+### P2.2 Experimento: build Zen 3 (`-C target-cpu=znver3`, LTO "fat", 1 codegen unit)
+- Ideia do fork ChekWL (`969ef65`); o release atual usa `lto = "thin"` (`Cargo.toml`). Só faz sentido se o P2.1 mostrar CPU limitante. Risco: o binário não roda antes de Zen 3. Teste: A/B no cenário C, mesmo commit.
 
-### P2.3 Workers de PSO e DirectStorage sensíveis à folga de commit
-- **Justificativa**: com 16 GB e VRAM transbordando, a RAM fica apertada. O fork aura (`65180c8`) faz workers extras esperarem abaixo de 2 GiB de commit livre; as branches upstream `agent/memory-capped-preload-presets` (`e843821d`) e `agent/dstorage-available-ram` (`09e19aca`) vão na mesma direção.
-- **Riscos**: cache frio mais lento.
-- **Testes**: cenário A (cache frio) e cenário E (longo), memória comprometida e travamentos.
-- **Rollback**: revert.
+### P2.3 Experimento: workers sensíveis à folga de commit
+- Ideias: aura `65180c8`; upstream `agent/memory-capped-preload-presets` (`e843821d`) e `agent/dstorage-available-ram` (`09e19aca`). Só se os cenários A ou E mostrarem pressão de commit. Teste: commit e travamentos.
 
-### P2.4 LOD dinâmico experimental (estudo da ideia `LARP_DYN_LOD` do fork aura, `cbdfc09`)
-- **Justificativa**: menos objetos distantes significa menos draws, o que alivia a CPU nas áreas cheias.
-- **Riscos**: pop-in; personagens sumindo (o aura teve de pôr mínimo de 0,5); é mudança de jogabilidade visual.
-- **Testes**: cenário C, 1% low; inspeção visual.
-- **Rollback**: flag desligada.
+## P3 — Mudanças grandes ou de ganho incerto
 
-## P3 — GPU/shaders (ganho incerto ou mudança grande)
+- **P3.1 FP16 nativo** (PR upstream #759, aberto; porta Trinity `a862c2f`): precisão, Cache: FULL, impacto em wave32/wave64.
+- **P3.2 Fence de UAV em escritas `global_*`** (`agent/flat-uav-barrier`, `e60de8a5`): correção de corretude. Precisa reproduzir o artefato antes; Cache: FULL.
+- **P3.3 Deduplicação de barreiras** (`zeref/gpu-barriers-dedup-kept`): validar com Debug Layer/GBV.
+- **P3.4 LOD dinâmico** (ideia `LARP_DYN_LOD` do aura, `cbdfc09`): só depois de medir o custo dos draws e a perda visual.
+- **P3.5 Sombras RT**: medir os toggles `rt_*` (`crates/larp-game/src/settings.rs:797-805`). Desligar o RT inteiro depende da implementação: o ChekWL teve imagem preta e o Trinity renderiza com outra implementação. Nenhum dos dois prova que isso funcione ou não na RC4.
+- **P3.6 Custo de `state.after_foreign` após o FSR** (`fsr.rs:493`): medir antes de mexer.
 
-- **P3.1 FP16 nativo (PR upstream #759, aberto)**: ~1.500 linhas na porta do Trinity (`a862c2f`). RDNA 2 tem FP16 empacotado. Riscos: precisão, Cache: FULL, invariante wave32/wave64. Só depois de o upstream mesclar ou com A/B forte.
-- **P3.2 Deduplicação de barreiras** (`zeref/gpu-barriers-dedup-kept`): RDNA 2 é sensível a barreiras. Risco de corrupção por barreira faltando. Testar com Debug Layer/GBV.
-- **P3.3 Sombras RT por recurso**: medir `rt_*` individualmente (`crates/larp-game/src/settings.rs:797-805`) antes de qualquer código. O RT total não pode ser desligado, porque a iluminação o exige (relato do fork ChekWL).
-- **P3.4 Revisar o custo de `state.after_foreign` após o FSR** (`fsr.rs:493`): reatar estado depois do runtime. Custo provavelmente pequeno; medir antes.
+## P4 — Documentação e acompanhamento
 
-## P4 — Documentação e qualidade de vida
-
-- **P4.1** Documentar `LARP_FSR_VERSION` (falta em `docs/environment-variables.md`).
-- **P4.2** Ferramentas de coleta no fork (script que só lê logs e não altera o comportamento): extrair do `play.log` as linhas de versão de FSR, orçamento de streaming e memória para a tabela de BENCHMARKS.
-- **P4.3** Sincronização periódica do `main` do fork com o upstream e revisão semanal das branches `agent/*` de memória.
-- **P4.4** Guia em português de configuração da RX 6600 a partir do perfil validado em P1.1.
+- **P4.1** Documentar `LARP_FSR_VERSION` (falta em `docs/environment-variables.md`), com a regra de correspondência e a validação por `runs=`.
+- **P4.2** Script de coleta que só lê o `play.log` (versão/provider do FSR, orçamento de streaming, `card memory`, linha periódica) para preencher BENCHMARKS.
+- **P4.3** Acompanhar `agent/residency-low-vram-default` (`2c83d1b6`): não muda o padrão numa RX 6600 que reporta ≥7 GiB e não exige retradução.
+- **P4.4** Sincronizar o `main` do fork e revisar semanalmente as branches `agent/*` de memória.
+- **P4.5** Guia em português da RX 6600 a partir do perfil validado em P1.1.

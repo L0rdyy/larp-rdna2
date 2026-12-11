@@ -1,4 +1,4 @@
-> **Fork Larp RDNA2 Edition:** além destas regras, siga [AGENTS-RDNA2.md](AGENTS-RDNA2.md) (governança do fork: papéis, revisão e benchmark obrigatório na RX 6600).
+> **Fork Larp RDNA2 Edition (nota acrescentada em 2026-12-11):** além destas regras, siga [AGENTS-RDNA2.md](AGENTS-RDNA2.md) (governança do fork: papéis, revisão e benchmark obrigatório na RX 6600).
 
 # AGENTS.md — Contributor & AI Agent Rules for `larpcity/larp`
 

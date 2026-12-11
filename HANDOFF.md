@@ -2,7 +2,7 @@
 
 Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve conseguir continuar só com este arquivo.
 
-Última atualização: 2026-12-11 (Missão 1).
+Última atualização: 2026-12-11 (Missão 1 e Missão 1b: instalação do toolchain, build e testes; revisão 2 do PR #1).
 
 ## 1. Base fixada
 
@@ -22,7 +22,7 @@ Documento de passagem de trabalho. Quem pegar este fork em outra máquina deve c
 |---|---|---|---|
 | `main` | espelho do `main` upstream | não mexer além de sincronizar com o upstream | — |
 | `develop` | `2554c234` (tag base) | criada na Missão 1 | integração do fork |
-| `docs/missao-1-auditoria` | `develop` | PR para `develop` | esta documentação |
+| `docs/missao-1-auditoria` | `develop` | PR #1 para `develop` (em revisão; sem merge) | esta documentação |
 | `exp/streaming-budget` | `2554c234` | vazia (= base) | orçamento de streaming e VRAM para 8 GB (ROADMAP P1) |
 | `exp/upscaler-path` | `2554c234` | vazia (= base) | caminho FSR em RDNA 2 (ROADMAP P0/P1) |
 | `exp/pso-cache` | `2554c234` | vazia (= base) | workers/compilação de PSO com 16 GB de RAM (ROADMAP P2) |
@@ -32,42 +32,47 @@ Regra: nenhuma `exp/*` entra em `develop` sem benchmark na RX 6600 (protocolo em
 
 ## 3. Ferramentas (inventário em 2026-12-11)
 
-Máquina usada na Missão 1: Windows 11 Home build 26300, **AMD Ryzen 5 5500**, **AMD Radeon RX 6600** (driver 32.0.21045.29003, data 2026-11-16), 15,9 GB de RAM visíveis. Essa configuração bate com o hardware-alvo (RX 6600 8 GB, 16 GB RAM). Se a máquina de testes for outra, confirme a CPU dela antes de comparar números.
+Máquina usada nas Missões 1 e 1b: Windows 11 Home build 26300, **AMD Ryzen 5 5500**, **AMD Radeon RX 6600** (driver 32.0.21045.29003, data 2026-11-16), 15,9 GB de RAM visíveis. Essa configuração bate com o hardware-alvo (RX 6600 8 GB, 16 GB RAM). Se a máquina de testes for outra, confirme a CPU dela antes de comparar números.
 
-| Ferramenta | Exigido pelo projeto | Situação na máquina da Missão 1 |
+| Ferramenta | Exigido pelo projeto | Situação (2026-12-11) |
 |---|---|---|
-| rustc/cargo | `rust-toolchain.toml`: canal **1.98.1**, alvo `x86_64-pc-windows-msvc`, componentes `rustfmt`, `clippy`, perfil `minimal` | **Instalado localmente** em `P:\larp-tools` (rustup 1.98.1, LLVM 22.1.8), sem alterar PATH ou variáveis do sistema. Ver [docs/rdna2/BUILD_GUIDE.md](docs/rdna2/BUILD_GUIDE.md). |
-| MSVC (`link.exe`, `cl.exe`, `delayimp.lib`) | obrigatório: alvo msvc, `cc` compila D3D12MA e mimalloc; `apps/larp/build.rs` liga com `delayimp.lib` | **Ausente.** Bloqueio da build. |
-| Windows SDK 10 (bibliotecas de importação, cabeçalhos D3D12) | obrigatório | **Ausente** (`C:\Program Files (x86)\Windows Kits\10` não existe). |
-| dxc | obrigatório: `apps/larp/build.rs` compila `shaders/replace/*.hlsl` (procura `DXC`, depois o Windows Kits, depois o PATH) | **Ausente.** |
-| fxc | não usado na build | ausente (irrelevante) |
-| Python 3 | só para `tools/measure`, `tools/frame-report`, `tools/queue-report` | **Ausente** (só o alias da Microsoft Store). |
+| rustc/cargo | `rust-toolchain.toml`: canal **1.98.1**, alvo `x86_64-pc-windows-msvc`, componentes `rustfmt`, `clippy`, perfil `minimal` | **Instalado localmente** em `P:\larp-tools` (rustc 1.98.1, LLVM 22.1.8), sem alterar PATH ou variáveis do sistema |
+| MSVC (`link.exe`, `cl.exe`, `delayimp.lib`) | obrigatório: alvo msvc; o `cc` compila D3D12MA e mimalloc; `apps/larp/build.rs` liga com `delayimp.lib` | **Instalado** (autorizado): VS 2022 Build Tools em `P:\larp-tools\vsbt`, MSVC **14.44.35207** (`cl` 19.44.35230.0). Ambiente só por sessão (`vcvars64.bat` em cmd ou Developer PowerShell) |
+| Windows SDK 10 | obrigatório | **Instalado** (autorizado): **10.0.26100.9457** em `P:\larp-tools\WindowsKits` |
+| dxc | obrigatório: `apps/larp/build.rs` compila `shaders/replace/*.hlsl` (procura `DXC`, depois `C:\Program Files (x86)\Windows Kits`, depois o PATH) | **usado o do SDK**, 1.9.2602.17, via `DXC=` na sessão; dxc do GitHub 1.10.2611 em `P:\larp-tools\dxc` (alternativo, não usado) |
+| Agility SDK | só em runtime (`D3D12SDKVersion` 620) | não obtido (não foi preciso: o binário não foi executado) |
+| fxc | não usado na build | irrelevante |
+| Python 3 | só para `tools/measure`, `tools/frame-report`, `tools/queue-report`; **não** exigido pela build | ausente (só o alias da Microsoft Store), não instalado |
 | git, gh | — | presentes (`gh` autenticado como L0rdyy) |
-| PresentMon / OCAT | protocolo de benchmark | não verificados/instalados |
+| PresentMon / OCAT | protocolo de benchmark | não instalados |
 
-Espaço: C: ~9 GB livres. **Tudo vai para P:** (`P:\larp-tools`, `P:\larp-build`, `P:\larp-refs`).
+Versões, hashes e assinaturas dos instaladores, além do que ficou no C: (≈ 582 MB: VS Installer, Package Cache do SDK, `C:\Windows\Installer`), estão em [docs/rdna2/BUILD_GUIDE.md](docs/rdna2/BUILD_GUIDE.md) §2. O restante fica em P: (`P:\larp-tools`, `P:\larp-build`, `P:\larp-refs`).
 
-## 4. Bloqueios
+## 4. Estado da build e bloqueios
 
-1. **Build release bloqueada**: falta MSVC Build Tools + Windows SDK + dxc. O erro exato e o plano estão em [docs/rdna2/BUILD_GUIDE.md](docs/rdna2/BUILD_GUIDE.md). Instalar o Visual Studio Build Tools e o Windows SDK é uma instalação global (precisa de autorização). O instalador do VS aceita `--installPath` em P:, mas parte do SDK e do cache do instalador vai para C:.
-2. Nenhuma medição de desempenho foi feita. Não havia jogo nem binário compilado, e é proibido rodar binários pré-compilados da comunidade.
+**Build de referência feita** (2026-12-11): `cargo build --release --locked -p larp` em `2554c234`, exit 0, 161 s. `larp.exe` SHA-256 **`0d6f00101b8894d278f3053086c03633c3acb26ab3324b5d0e95881f41543e0a`** (20.803.072 bytes, em `P:\larp-build\target\release\`). `cargo test --workspace`: 1.547 aprovados, **1 falhou**, 58 ignorados. A falha é o teste de GPU `med3_bit2...` do caminho NVIDIA-only `LARP_HOST_FLOAT`, que roda no hardware AMD local; foi registrada e não corrigida. O teste do PR #376 passou. Detalhes em [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md) §4.
+
+Bloqueios restantes:
+1. **Nenhuma medição de desempenho foi feita.** O binário não foi executado; executá-lo contra o jogo ainda não foi autorizado. Para a linha de base são necessários: o jogo do próprio usuário, o Agility SDK 1.620 (`D3D12\D3D12Core.dll`), o runtime do FSR (`fsr\`), o PresentMon e `LARP_SHADER_REPLACE=P:\larp-build\rc4-src\target\shader-replace`, porque o exe não fica na worktree e não acharia a pasta sozinho.
+2. A falha de teste local (`med3`) é um problema de portabilidade do teste em GPU AMD. Abrir issue ou PR no upstream é proibido nesta fase; fica registrada para decisão do coordenador.
 
 ## 5. Onde está cada coisa
 
 - Auditoria técnica com arquivo:linha: [docs/rdna2/TECHNICAL_AUDIT.md](docs/rdna2/TECHNICAL_AUDIT.md)
-- Comparação de forks: [docs/rdna2/FORK_COMPARISON.md](docs/rdna2/FORK_COMPARISON.md)
+- Comparação de forks (instantâneo com SHAs): [docs/rdna2/FORK_COMPARISON.md](docs/rdna2/FORK_COMPARISON.md)
 - Roadmap P0–P4: [ROADMAP.md](ROADMAP.md)
 - Protocolo de benchmark: [docs/rdna2/BENCHMARKS.md](docs/rdna2/BENCHMARKS.md)
 - Notas RDNA 2: [docs/rdna2/RDNA2_OPTIMIZATION.md](docs/rdna2/RDNA2_OPTIMIZATION.md)
 - Arquitetura (resumo do fork): [docs/rdna2/ARCHITECTURE.md](docs/rdna2/ARCHITECTURE.md)
-- Perfil experimental: [profiles/rx6600-8gb.example.ini](profiles/rx6600-8gb.example.ini) (não é lido pelo programa)
+- Perfil experimental: [profiles/rx6600-8gb.example.ini](profiles/rx6600-8gb.example.ini) (não é lido pelo programa; indica em que arquivo, F10 ou CLI vai cada opção)
 - Clones de referência (não confiáveis, só leitura): `P:\larp-refs\<dono>_<repo>`
-- Worktree da build: `P:\larp-build\rc4-src` (detached na tag base), target em `P:\larp-build\target`, log em `P:\larp-build\build-release.log`
+- Ferramentas: `P:\larp-tools\{rustup,cargo,vsbt,vs-cache,vs-shared,WindowsKits,dxc,dl}`
+- Build: worktree `P:\larp-build\rc4-src` (detached na tag base), target `P:\larp-build\target`, script de sessão `P:\larp-build\build-rc4.cmd`, logs `P:\larp-build\build-release.log` (tentativa 1, falha), `build-release-2.log` (sucesso), `test-workspace.log` e `test-workspace-nff.log` (testes) e `winsdk-install.log`
 
 ## 6. Próximos passos (em ordem)
 
-1. Destravar a build: obter autorização para instalar o VS 2022 Build Tools (workload "Desktop development with C++" + Windows 11 SDK, que traz dxc em `Windows Kits\10\bin\<versão>\x64\dxc.exe`), de preferência com `--installPath P:\...`. Depois rodar exatamente os comandos de [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md) e registrar o tempo e o SHA-256 do `larp.exe`.
-2. Rodar `cargo test --workspace` na base (unit tests, sem o jogo).
-3. Na RX 6600, com o jogo do próprio usuário (cópia legítima, fora do repositório): capturar a **linha de base** pelo protocolo de BENCHMARKS (cenários A–E), incluindo `play.log` com a versão de FSR escolhida (`upscaler:`/`FSR:`), o orçamento de streaming (`streamed memory: the title's pool budget lowered ...`) e as linhas de memória.
-4. Executar o P0 do ROADMAP (diagnóstico do upscaler e da pressão de VRAM). Só depois abrir trabalho de código nas `exp/*`.
-5. Manter `main` do fork sincronizado com o upstream (`git fetch upstream && git push origin upstream/main:main`, sem force).
+1. Decidir (mantenedor do fork) se e quando o `larp.exe` local pode ser executado com o jogo do próprio usuário. Montar o pacote de teste: Agility 1.620, runtime FSR, `LARP_SHADER_REPLACE`. Registrar versões e hashes (BENCHMARKS §1).
+2. Na RX 6600, capturar a **linha de base** pelo protocolo de BENCHMARKS (cenários A–E), com `play.log` (FSR `runs=`, orçamento de streaming, linhas `card memory` e de commit) e PresentMon.
+3. Executar o P0 do ROADMAP: confirmar o FSR executado via `runs=`, testar a pressão de memória um fator por vez e atribuir o teto de 20–30 FPS. Só depois abrir trabalho de código nas `exp/*`.
+4. Decidir o destino da falha de teste `med3` em GPU AMD (só registrar, ou propor uma correção do teste quando contribuições ao upstream forem autorizadas).
+5. Manter o `main` do fork sincronizado com o upstream (`git fetch upstream && git push origin upstream/main:main`, sem force).

@@ -1,49 +1,50 @@
 # Notas de otimização RDNA 2 (RX 6600)
 
-Referência de hardware e de onde cada característica toca o código da base `v1.3.1-amd-rc.4`. As especificações vêm das páginas de produto da AMD. Os efeitos são **hipóteses de trabalho** até serem medidos ([BENCHMARKS.md](BENCHMARKS.md)).
+Referência de hardware e do ponto onde cada característica toca o código da base `v1.3.1-amd-rc.4`. As especificações vêm da [página da RX 6600 na AMD](https://www.amd.com/en/products/graphics/desktops/radeon/6000-series/amd-radeon-rx-6600.html). Os efeitos são **hipóteses** até serem medidos ([BENCHMARKS.md](BENCHMARKS.md)).
+Revisão 2 (2026-12-11): ajustado conforme a revisão do Codex no PR #1.
 
 ## Hardware
 
-| Item | RX 6600 | Implicação |
+| Item | RX 6600 | Implicação (hipótese) |
 |---|---|---|
-| Arquitetura | RDNA 2 (Navi 23), 28 CUs / 14 WGPs | — |
-| VRAM | 8 GB GDDR6, barramento de 128 bits | banda baixa; transbordo de VRAM é o cenário mais caro |
-| Infinity Cache | 32 MB | cobre bem alvos de 1080p e mal 1440p/4K. Saída alta derruba a taxa de acerto e passa a depender da banda da GDDR6 |
-| PCIe | 4.0 **x8** | em CPU/placa-mãe PCIe 3.0 (o **Ryzen 5 5500** é PCIe 3.0) fica em ~7,9 GB/s por sentido; uploads e memória NON_LOCAL ficam caros |
-| Wave | nativo wave32, suporta wave64 | o tradutor escolhe por shader (`crates/larp-shader/src/emit/lower.rs:3030-3040`); override `LARP_HOST_MAX_WAVE` (`crates/larp-gpu/src/host.rs:3213-3221`) |
-| LDS | 64 KB por WGP (modo WGP) | o tradutor põe barreiras de grupo para LDS quando divide uma wave64 do console em duas wave32 (`lower.rs`, `split_lds`) |
-| Ray tracing | Ray Accelerators de 1ª geração | RT é caro; a iluminação do título depende de ray queries |
-| FP16 | packed math (2×FP16) | PR upstream #759 (aberto); ver ROADMAP P3.1 |
+| Arquitetura | RDNA 2 (Navi 23), 28 CUs | — |
+| VRAM | 8 GB GDDR6, barramento de 128 bits | banda limitada; passar do budget tende a sair caro |
+| Infinity Cache | 32 MB | alvos menores tendem a caber melhor, mas o tamanho do cache **sozinho não demonstra** a taxa de acerto nem garante que 1080p caiba no budget. Só medição (por exemplo, Radeon GPU Profiler) responde |
+| PCIe | 4.0 x8 | numa plataforma PCIe 3.0 (o Ryzen 5 5500 é PCIe 3.0), ~7,9 GB/s por sentido |
+| Wave | wave32 e wave64 | o host informa wave máximo 64. A divisão wave64 → 2×wave32 do tradutor só acontece com `host_uses_wave32()` (`crates/larp-shader/src/emit/lower.rs:2680-2690`, ramos em `:3042-3057` e `:3122-3139`), isto é, com host de 32 lanes ou `LARP_HOST_MAX_WAVE=32` (`crates/larp-gpu/src/host.rs:3213-3221`). **Na RX 6600, por padrão, os programas wave64 do console continuam wave64** |
+| LDS | 64 KB por WGP | as barreiras de grupo para LDS dividida (`split_lds`) só aparecem no ramo wave32 acima |
+| Ray tracing | Ray Accelerators de 1ª geração | — |
+| FP16 | packed math | PR upstream #759 (aberto) |
 
-## Onde o código já trata RDNA 2 / AMD
+## Onde o código já trata AMD / RDNA 2
 
 | Tema | Onde | Comentário |
 |---|---|---|
-| Granularidade de 256 KiB por buffer commitado | `crates/larp-gpu/src/cardmem.rs:290-316` | cópias empacotadas em placas AMD com <10 GB (RX 6600 XT: ~430 MB a menos, `docs/environment-variables.md:187`) |
-| Residência WDDM | `crates/larp-gpu/src/residency.rs` | alias pool em `HIGH` abaixo de 10 GiB (#4650) |
-| Orçamento de streaming | `crates/larp-gpu/src/pager.rs:170-188` | 1/3 da VRAM abaixo de 10 GiB |
-| Índice de heap uniforme | `LARP_HEAP_FIRST_LANE` (`docs/environment-variables.md:202`) | bug de driver RDNA 2/3/4 (page fault no heap de views) |
-| Quads vivos após discard | `LARP_NO_LIVE_QUADS` (`:200`) | device removal em AMD, confirmado em RX 6600 |
-| Coerência L0 entre CUs de um WGP | `LARP_COHERENT_VIEWS` (`:201`) | `globallycoherent` em compute com `s_barrier` |
-| Pressão de VGPR | `LARP_LOOP_EXIT`, `LARP_JOIN_EDGES` (`:198-199`) | medido em RX 7900 XT, não em RDNA 2 |
-| Compilador do driver | `crates/larp-gpu/src/pipeline/make.rs:2351-2389` | no máximo 8 workers em AMD (#208); com 16 GB o padrão já é 4 |
-| Root signatures AMD | commit `4f8d3968` (#5401), `crates/larp-gpu/src/pipeline/host.rs` | constantes primeiro, estágios não usados negados |
-| Shader de vidro | `LARP_AMD_GLASS_PREPASS` (`:131`) | pulado em AMD para evitar crash do `amdxc64` |
-| ReBAR/SAM | `host.rs:18103-18162` (`D3D12_HEAP_TYPE_GPU_UPLOAD`) | com ReBAR ativo, o layer usa VRAM mapeável pela CPU. Verificar se o ReBAR está ligado na BIOS (o Ryzen 5 5500 + chipset suporta SAM) |
-| Descriptor heaps | `crates/larp-gpu/src/descriptor/host.rs:276` (`PORTABLE_VIEWS = 1_000_000`) | os shaders de substituição têm variantes para 1.000.000 e 2.097.152 (`apps/larp/build.rs`) |
+| Granularidade de 256 KiB por buffer commitado | `crates/larp-gpu/src/cardmem.rs:284-316` | RX 6600 XT: ~430 MB a menos (`docs/environment-variables.md:187`) |
+| Residência WDDM | `crates/larp-gpu/src/residency.rs:99`, `:108-128` | padrões gerais sob suas condições; alias pool em `HIGH` abaixo de 10 GiB |
+| Orçamento de streaming | `crates/larp-gpu/src/pager.rs:168-188` | 1/3 do menor valor entre o budget do processo e a memória física, alinhado para baixo a 64 KiB; só reduz |
+| Índice de heap uniforme | `LARP_HEAP_FIRST_LANE` (`docs/environment-variables.md:202`) | bug de driver RDNA 2/3/4 |
+| Quads vivos após discard | `LARP_NO_LIVE_QUADS` (`:200`) | confirmado em RX 6600 |
+| Coerência L0 | `LARP_COHERENT_VIEWS` (`:201`) | — |
+| VGPRs | `LARP_LOOP_EXIT`, `LARP_JOIN_EDGES` (`:198-199`) | medidos em RX 7900 XT, não em RDNA 2 |
+| Compilador do driver | `crates/larp-gpu/src/pipeline/make.rs:2351-2389` | **padrão** AMD com teto de 8 workers (#208); `LARP_PRELOAD_THREADS` sobrescreve; com 16 GB o padrão é 4 |
+| Root signatures AMD | `4f8d3968` (#5401) | — |
+| Shader de vidro | `LARP_AMD_GLASS_PREPASS` (`:131`) | pulado em AMD |
+| ReBAR/SAM | `host.rs:18103-18162` | `GPU_UPLOAD` só é usado quando o runtime anuncia suporte (`host.rs:18119-18132`). Ter o ReBAR ligado na BIOS é condição necessária, mas não suficiente. Conferir a linha `card memory the CPU maps` no `play.log` |
+| Descriptor heaps | `crates/larp-gpu/src/descriptor/host.rs:276` | 1.000.000 de views portáveis; os shaders de substituição têm variantes de 1.000.000 e 2.097.152 |
 
-## Recomendações de investigação (sem mudar código)
+## Investigação recomendada (sem mudar código)
 
-1. **Saída ≤ 1080p** e perfil **Series S**: mantém os alvos dentro do Infinity Cache e a VRAM abaixo do budget.
-2. **FSR 3.1** (`LARP_FSR_VERSION=3.1`) até provar que outra versão compensa em RDNA 2.
-3. **Sharpening do FSR** (`LARP_SHARPENING=0.2–0.4`) para a nitidez. Custo baixo.
-4. Verificar **ReBAR/SAM** e **PCIe** no GPU-Z e registrar no benchmark.
-5. **Sem frame generation** enquanto a base estiver abaixo de ~40 FPS.
-6. Medir as sombras RT individualmente (`rt_directional_shadows`, `rt_local_shadows`, `rt_lod_light_shadows`, `rt_dynamic_shadows`).
+1. Saída ≤ 1080p e perfil Series S como **ensaio** (P0.3), um fator por vez.
+2. FSR automático vs `LARP_FSR_VERSION=3.1`, validados por `runs=` no `play.log` (P0.2). O FSR 4.1.2 tem suporte oficial nas RX 6000 ([GPUOpen](https://gpuopen.com/learn/amd-fsr-sdk-2-4-rx-6000-ryzen-apus/)); a questão é o custo nesta placa.
+3. `upscaler_sharpening` 0,2–0,4 para a nitidez.
+4. Registrar ReBAR/SAM, PCIe e a linha `card memory the CPU maps`.
+5. Frame generation só depois de a base estar estável (a tabela do upstream não a propõe para 8 GB).
+6. Medir os toggles de sombras RT individualmente.
 
 ## O que não fazer
 
-- Não forçar wave32 globalmente (o fork ChekWL relata que não ajudou; muda a chave de cache).
-- Não aumentar `stream_budget` acima do automático em 8 GB (`docs/recommended-settings.md:55`: termina em despejo e colapso de FPS).
-- Não subir `LARP_PRELOAD_THREADS` acima de 8 em AMD (crashes do `amdxc64`, #208).
-- Não usar OptiScaler junto com o FSR do larp (`docs/recommended-settings.md:56`).
+- Forçar wave32 globalmente: o fork ChekWL relata que não ajudou, e muda a chave de cache.
+- Aumentar `stream_budget` acima do automático em 8 GB (`docs/recommended-settings.md:55`).
+- Subir `LARP_PRELOAD_THREADS` acima de 8 em AMD (#208).
+- OptiScaler junto com o larp: a referência do upstream (`docs/recommended-settings.md:56`) cita crashes por device removal logo após carregar em Radeon e flicker preto quando o OptiScaler roda junto com a **geração de quadros** do próprio larp.
