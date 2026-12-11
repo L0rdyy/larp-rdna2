@@ -8,7 +8,130 @@ Quem executa: **o mantenedor (Pedro)**, na própria máquina (Ryzen 5 5500, RX 6
 
 Toda referência `arquivo:linha` é da RC4.
 
-## 0. Resumo: o que fazer e quanto tempo leva
+## Trilha mínima (comece por aqui)
+
+O roteiro completo (§0–§11) leva cerca de 24 h 45 min. Esta trilha responde **primeiro** à pergunta P0: *por que ligar o upscaling derruba o jogo para 7–8 FPS?* Ela cabe em **1 ou 2 sessões, cerca de 4 h 15 min no total**, com uma única partida a frio. Combina o mínimo válido de três ensaios num cenário só:
+
+- **A1:** linha de base no cenário C (área movimentada, o mais representativo do jogo normal);
+- **A2:** upscaler do layer desligado × FSR;
+- **A3:** FSR automático × `LARP_FSR_VERSION=3.1`, validado por `runs=`.
+
+O braço `base` é ao mesmo tempo a linha de base do A1, o braço R1 do A2 e o braço automático do A3. Por isso bastam **três braços**.
+
+### TM.1 Decisões pendentes (responda numa linha antes de começar)
+
+| Escolha | Justificativa | Alternativa | Recomendação |
+|---|---|---|---|
+| **Console Series S na base** | Recomendação do upstream para 8 GB (`docs/recommended-settings.md:37`). Sem `--console`, o programa usaria o console do menu ou Series X (`apps/larp/src/main.rs:150-153`) | Series X. O mesmo documento relata 2 a 12 FPS com Series X em placas de 8 GB, ou seja, a queda para 7–8 FPS pode ter vindo daí | **Use o console com que você viu os 7–8 FPS.** Se não lembrar, ou se foi Series S, use Series S; Series X fica para o A4 |
+| **`frame_rate = 240`** | O maior valor aceito pelo título (`crates/larp-game/src/settings.rs:386-396`): o limite do jogo não esconde o limite real. A sincronia com a tela fica registrada (`SyncInterval`) | Deixar a chave ausente (limite padrão do título, o que você usava ao jogar). Se esse padrão for baixo, ele achata as diferenças entre os braços | **240** |
+| **`--card-budget 6144`** (só A4, fora desta trilha) | Cerca de 3/4 da placa: cria pressão sem sair do uso normal e reduz junto o orçamento automático de streaming (1/3 → cerca de 2048 MB) | 7168 (pressão menor) ou 5120 (maior, com risco de faltar memória para o streaming) | **6144**, decidir de vez só antes do A4 |
+| **`--stream-budget 3072`** (só A4, fora desta trilha) | Acima do automático de 8 GB (no máximo 1/3 de 8 GiB) e abaixo do orçamento do título, porque o layer só reduz (`crates/larp-gpu/src/pager.rs:179,227-228`) | 3584, mais perto do orçamento do título. Abaixo do automático não: pode encerrar o jogo (`docs/setup-and-quickstart.md:80`) | **3072** |
+| **FSR SDK v2.4.0** | Oficial da AMD. Oferece FSR 4.1.2 nas RX 6000 e FSR 3.1.6, então o A3 compara duas versões reais | O runtime com que você viu a queda, se for oficial da AMD e você souber a versão. Pacotes de terceiros, não | **v2.4.0.** Se a queda foi vista com outro runtime oficial, anote qual |
+
+Responda copiando e ajustando esta linha (no PR ou para o coordenador):
+
+```text
+Decisões: console=series-s; frame_rate=240; card_budget=6144; stream_budget=3072; fsr=2.4.0
+```
+
+### TM.2 Desenho
+
+| Item | Escolha | Por quê |
+|---|---|---|
+| Cenário | **C**, janela de 120 s (§5) | Une GPU, CPU e streaming, como no jogo normal. B (parado) isola melhor a GPU, mas não mostra pressão que só aparece com movimento |
+| Braços | `r0` (`upscaler = off`), `base` (`upscaler = fsr`), `fsr31` (`base` + `LARP_FSR_VERSION=3.1`) | Os três contrastes P0 com o menor número de braços |
+| Repetições | **3 tentativas válidas por braço** (9 no total), em quadrado latino: volta 1 `r0, base, fsr31`; volta 2 `base, fsr31, r0`; volta 3 `fsr31, r0, base` | Cada braço passa uma vez por cada posição, o que equilibra aquecimento da máquina e deriva ao longo da sessão. Com 3 contra 3, intervalos (mín–máx) **sem sobreposição** são o resultado mais extremo possível do teste de Mann-Whitney: p = 0,05 unilateral (1 em 20 combinações). Intervalos sobrepostos tornam o contraste **inconclusivo**: faça mais 2 tentativas por braço (n = 5), nada de concluir com 3 |
+| Referências de cache | `base`, `r0` e `fsr31`, todas derivadas de **uma única** partida a frio (TM.3) | Uma partida a frio por referência custaria mais 1 h 30 min. Cada referência recebe o mesmo histórico (partida a frio + trajeto comum) mais uma passagem própria, com o ambiente do seu braço, então os três braços ficam no mesmo estado. O manifesto fica ligado, como no protocolo |
+| Nome dos arquivos | `<data>_A0_C_<braço>_r<n>` (`A0` = trilha mínima) | Mantém o padrão do analisador (§11) |
+
+### TM.3 Passo a passo
+
+**Sessão 1: preparação (cerca de 2 h 35 min, incluindo 45 min reservados para a partida a frio)**
+
+1. §2.1 a §2.5 inteiros: pastas, pacote de teste com hashes, PresentMon, máquina e `ambiente.txt`. Cole os blocos 1, 2 e 3 de §3, no console decidido em TM.1. Cerca de 1 h.
+2. Crie `config\base\settings.ini` e `config\r0\settings.ini` (§2.8).
+3. **Partida a frio comum**, que também é a conferência de §2.6:
+   ```powershell
+   New-Item -ItemType Directory -Force P:\larp-bench\work\data, P:\larp-bench\work\cache-comum | Out-Null
+   Start-Larp -Stem conferencia -Ref comum -Opcoes '<console>'
+   ```
+   Espere a compilação, confira o log (§2.6, passo 3), anote o id do título (passo 4) e o tempo da partida a frio (passo 5). No mesmo jogo, vá até o início do trajeto C, **salve** e faça o trajeto C uma vez. Saia.
+4. Guarde os dados e o cache comum:
+   ```powershell
+   robocopy P:\larp-bench\work\data P:\larp-bench\ref\data /MIR
+   Remove-Item "P:\larp-bench\ref\data\$TitleId\menu_style.ini" -ErrorAction SilentlyContinue
+   robocopy P:\larp-bench\work\cache-comum P:\larp-bench\ref\cache-comum /MIR
+   ```
+5. **Uma passagem própria por braço** (cerca de 12 min cada). Para cada linha abaixo: copie o cache comum para o caminho do braço, restaure os dados, abra o jogo com o ambiente do braço, carregue o save C, faça o trajeto C uma vez, saia e guarde a referência.
+
+   | Braço | Comando |
+   |---|---|
+   | `base` | `Start-Larp -Stem aquecimento-base -Ref base -Opcoes '<console>'` |
+   | `r0` | `Start-Larp -Stem aquecimento-r0 -Ref r0 -Opcoes '<console>'` |
+   | `fsr31` | `Start-Larp -Stem aquecimento-fsr31 -Ref fsr31 -Opcoes '<console>' -Vars @{ LARP_FSR_VERSION = '3.1' }` |
+
+   ```powershell
+   $b = 'base'; $cfg = 'base'   # depois: $b='r0'; $cfg='r0'   e   $b='fsr31'; $cfg='base'
+   robocopy P:\larp-bench\ref\cache-comum "P:\larp-bench\work\cache-$b" /MIR
+   robocopy P:\larp-bench\ref\data P:\larp-bench\work\data /MIR
+   Copy-Item "P:\larp-bench\config\$cfg\settings.ini" "P:\larp-bench\work\data\$TitleId\settings.ini" -Force
+   # agora o Start-Larp do braço (tabela acima); jogue o trajeto C e saia
+   robocopy "P:\larp-bench\work\cache-$b" "P:\larp-bench\ref\cache-$b" /MIR
+   ```
+   Nesta passagem, a linha `pipeline warm manifest: made under another build ...` é **esperada**: o caminho e, no `fsr31`, a variável mudaram, e o manifesto é reescrito com a identidade do braço. Nas medições ele tem de aparecer como `loaded`.
+6. `<console>` é `--console series-s` ou `--console series-x`, conforme TM.1, e é o mesmo nos três braços.
+
+**Sessão 2: medição (cerca de 1 h 40 min)**
+
+Reinicie, espere 2 min, cole os blocos 1–3 e gere o `ambiente.txt`. Faça as 9 tentativas na ordem do quadrado latino (TM.2), cada uma pelo procedimento de §4 (cenários B–E), com:
+
+| Braço | `Restore-Tentativa` | `Start-Larp` |
+|---|---|---|
+| `r0` | `-Config r0 -Ref r0` | `-Ref r0 -Opcoes '<console>'` |
+| `base` | `-Config base -Ref base` | `-Ref base -Opcoes '<console>'` |
+| `fsr31` | `-Config base -Ref fsr31` | `-Ref fsr31 -Opcoes '<console>' -Vars @{ LARP_FSR_VERSION = '3.1' }` |
+
+Captura: `Start-Captura -Stem '<data>_A0_C_<braço>_r<n>' -Segundos 120`. Tentativa inválida (§8) não conta: refaça-a no fim da volta, mantendo a ordem. Crash: siga A6 (§6).
+
+**Validação de cada tentativa** (`Show-Conferencia`, §7): manifesto `loaded` nos três braços; `r0` **sem** a linha `the title's upscaler context made`; `base` com `runs=<provider>`; `fsr31` com `FSR: overriding upscaler version (LARP_FSR_VERSION) ... selected=3.1.<x>` e um `runs=` **diferente** do `base`. Se o `fsr31` não mostrar a linha do override, ou mostrar o mesmo `runs=` do `base`, o contraste A3 é inconclusivo. Os contrastes A1 e A2 continuam valendo.
+
+**Entrega:** como em §10, com a linha de decisões de TM.1 no início de `anotacoes.csv`. Resumo por braço:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A0_C_*.csv" -Summary
+```
+
+### TM.4 O que cada resultado leva a fazer
+
+"Diferença" significa intervalos sem sobreposição (TM.2) no FPS exibido, no 1% low ou no P99. Para atribuir a causa, use o `play.log` de cada tentativa:
+
+- **espera de GPU:** `<gpu> ms on the GPU` na linha periódica;
+- **CPU:** `<cpu> ms preparing`;
+- **VRAM:** linha `card memory`, com o uso próprio (LOCAL) contra o budget e o compartilhado (NON_LOCAL);
+- **colapso:** aviso `session watch: frames wait for the GPU ... times the run's best minute`.
+
+| Resultado | Leitura | Próximo passo |
+|---|---|---|
+| `base` ≈ `r0` (sem diferença) | A queda **não se reproduz** com estas escolhas | Pare. P0.2/P0.3 voltam para revisão ([PHASE1_PROPOSAL](PHASE1_PROPOSAL.md) A2). Primeiro candidato: repetir a trilha com Series X, se a queda original foi vista nele. Depois, cenário D |
+| `base` < `r0` **e** `fsr31` ≈ `r0` (ou bem acima do `base`), com `runs=` diferentes e uso de VRAM sem encostar no budget | O **custo da versão do FSR** (provavelmente a 4.x) explica a queda | **Perfil**, sem código: recomendar `LARP_FSR_VERSION=3.1` no perfil RX 6600 (ROADMAP P1.3). Mudar o padrão por placa só com dados de mais placas |
+| `base` < `r0` **e** `fsr31` ≈ `base`, com uso próprio encostando no budget, NON_LOCAL subindo ou o aviso de colapso | **Pressão de VRAM** com o FSR ligado, independentemente da versão | **A4** (720p, Series X, `--card-budget`, `--stream-budget`) e depois B1–B3 da etapa B |
+| `base` < `r0` **e** `fsr31` ≈ `base`, sem sinal de pressão de VRAM, com a espera de GPU alta e estável | Custo do **caminho do upscaling** no layer, independente da versão e da memória | **A5/P0.4** no cenário C e investigação de `state.after_foreign` (ROADMAP P3.6). A4 tem prioridade menor |
+| Queda com o tempo de preparação (CPU) dominando e a espera de GPU baixa | Gargalo de **CPU/submissão** | ROADMAP **P2**, fora da Fase 1 |
+| `fsr31` entre `base` e `r0` | As duas causas contribuem | Perfil (FSR 3.1) **e** A4 |
+| Algum braço crasha mais | Estabilidade | **A6** com DRED (§6) e B6 |
+
+### TM.5 O que esta trilha NÃO permite concluir
+
+- Nada sobre **partida a frio, PSO e RAM/commit**: os cenários A, D e E não são medidos, então A5 e B4/B5 ficam sem dados.
+- Nada sobre **streaming em direção rápida** (D) nem sobre **vazamentos e fragmentação** em sessão longa (E).
+- Nada sobre **quais fatores de memória** pesam: resolução, console e orçamentos (A4) não variam. Mesmo com sinais de pressão de VRAM, a trilha só aponta que o A4 é necessário.
+- Nada sobre **outros cenários**: B e D podem se comportar diferente de C.
+- Nada sobre **diferenças pequenas**: com 3 tentativas, só diferenças maiores que a dispersão entre as tentativas aparecem. Intervalos sobrepostos não são "sem efeito", são inconclusivos.
+- Nada sobre **outras versões do FSR** além do automático e do 3.1.x, nem sobre **outros runtimes**.
+- Nada sobre **reprodutibilidade**: uma sessão, uma máquina. O critério de aceite de BENCHMARKS §9 pede uma segunda sessão ou um segundo revisor.
+- Nenhuma **mudança de código** pode ser aceita com esta trilha. Ela só escolhe o próximo ensaio.
+
+## 0. Resumo: o que fazer e quanto tempo leva (roteiro completo)
 
 | Sessão | O que é | Rodadas | Tempo estimado |
 |---|---|---|---|
@@ -522,7 +645,7 @@ Uma vez, em `P:\larp-bench\`: `cenarios.md`, `shader-replace.sha256.txt` e a pas
 `tools/rdna2/analyze-presentmon.ps1` lê os CSVs do PresentMon 2.3.1 e calcula as métricas de BENCHMARKS §4 (FPS de apresentação e exibido, % descartados, 1% e 0,1% low, P95/P99, travamentos por minuto), com o primeiro intervalo exibido da janela fora. Ele só lê arquivos: não abre o jogo nem o `larp.exe`. As regras de cálculo estão no cabeçalho do script.
 
 ```powershell
-cd <pasta do repositório>
+Set-Location '<pasta do repositório>'
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*.csv" -OutCsv "P:\larp-bench\<data>\metricas.csv"
 # mediana e intervalo por ensaio/cenário/braço (passe só as tentativas válidas):
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\rdna2\analyze-presentmon.ps1 "P:\larp-bench\<data>\csv\*_A1_C_base_r*.csv" -Summary
