@@ -8,6 +8,7 @@ Revisão 2 (2026-12-11): ajustado conforme a revisão do Codex no PR #1. Revisã
 **Estado (2026-12-11):**
 - **Fase 0 integrada.** O [PR #1](https://github.com/L0rdyy/larp-rdna2/pull/1) entrou em `develop` no merge `2bf881a8`. A ressalva da rodada 4 foi corrigida em `a30773bd`.
 - **Build de referência:** concluída (P0.1).
+- **Bancada em P:** pacote da RC4 conferido, com Agility 1.620.2, FSR SDK 2.4.0 e PresentMon 2.3.1. Scripts de cenários e relatório validados em modo de plano e com dados sintéticos. A primeira captura real fica com o mantenedor. [Preparação e comandos](docs/rdna2/RC4_BENCH_AUTOMATION.md)
 - **Medições:** nenhuma ainda.
 - **Próxima fase:** Fase 1, conforme [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md).
   - **Etapa A:** [roteiro e piloto](docs/rdna2/STAGE_A_RUNBOOK.md) a partir do [Draft PR #2](https://github.com/L0rdyy/larp-rdna2/pull/2). O piloto em C compara `r0`, `base` e `fsr31` com FG desligada, mede FPS exibido e pacing e relaciona o CSV com o `play.log` em UTC. A captura depende da autorização para executar. Os cenários completos cobrem P0.1b–P0.4.
@@ -26,7 +27,7 @@ Prioridades: **P0** diagnóstico e reprodução, que bloqueiam o resto; **P1** m
 
 ### P0.1 Build reproduzível da base — **feito em 2026-12-11**
 - **Resultado**: `cargo build --release --locked -p larp` da tag base, sem alterações, exit 0, em 161 s. SHA-256 do `larp.exe`: `0d6f00101b8894d278f3053086c03633c3acb26ab3324b5d0e95881f41543e0a`. Detalhes em [BUILD_GUIDE](docs/rdna2/BUILD_GUIDE.md).
-- **Próximo**: montar o pacote de teste com a configuração do ensaio: Agility SDK `D3D12\D3D12Core.dll` 1.620 (a RC4 cai no runtime do Windows se a DLL faltar, ou pede a versão da DLL presente, `apps/larp/src/agility.rs:24-51`; conferir que o stderr não mostra `D3D12 runtime: asking Windows ...`), runtime do FSR (versão e SHA-256 registrados) e `LARP_SHADER_REPLACE` apontando para os shaders compilados.
+- **Próximo**: criar saves isolados e referências de cache em `P:\larp-bench`. Na primeira execução, conferir `runs=` e a ausência de `D3D12 runtime: asking Windows ...`. Depois, rodar os cenários sem FG e consolidar o relatório.
 
 ### P0.1b Reproduzir o sintoma: upscaler do layer off × FSR
 - **Justificativa**: o diagnóstico nasceu da queda para 7–8 FPS ao ligar o upscaling. Os ensaios P0.2–P0.4 mantêm o FSR ligado em todos os braços, então nenhum deles reproduz esse contraste.
