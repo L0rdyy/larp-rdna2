@@ -1,0 +1,518 @@
+# Roteiro da etapa A — Fase 1, na RX 6600
+
+Base: `v1.3.1-amd-rc.4` (`2554c234e05ef6e748407c03727e47ebd8eebe6f`). Data: 2026-12-11. Status: **roteiro**, nada medido.
+
+Este é o passo a passo da etapa A da [PHASE1_PROPOSAL](PHASE1_PROPOSAL.md) §2 (ensaios A1–A6), escrito para quem nunca rodou o larp. O protocolo de referência continua sendo o [BENCHMARKS](BENCHMARKS.md); este roteiro diz **como** cumpri-lo nesta máquina. **Nenhum número de desempenho é esperado ou sugerido aqui.** Os valores que aparecem (orçamentos, durações) são configurações ou agenda.
+
+Quem executa: **o mantenedor (Pedro)**, na própria máquina (Ryzen 5 5500, RX 6600 8 GB, 16 GB, PCIe 3.0 x8, Windows 11). Os agentes não executam o `larp.exe` nem o jogo; eles analisam o que você entregar (§10).
+
+Toda referência `arquivo:linha` é da RC4.
+
+## 0. Resumo: o que fazer e quanto tempo leva
+
+| Sessão | O que é | Rodadas | Tempo estimado |
+|---|---|---|---|
+| S0 | Preparação única (§2): pacote de teste, PresentMon, máquina, saves, trajetos, referência de cache `base` | — | 2 h 15 min + 2 partidas a frio (conferência e referência `base`) |
+| S1 | A1: cenário A (3× a frio) e cenários B, C, D (3× cada) | 12 | 1 h 45 min + 3 partidas a frio |
+| S2 | A1: cenário E (3× 50 min) | 3 | 3 h |
+| S3 | A2: upscaler off × FSR, cenários B, C, D | 18 | 3 h 10 min + 1 partida a frio (referência `r0`) |
+| — | **Pausa obrigatória:** entregue S1–S3. Se A2 **não** reproduzir a queda, P0.2/P0.3 voltam para revisão ([PHASE1_PROPOSAL](PHASE1_PROPOSAL.md) §2, A2) e você só segue com S4–S6 depois da resposta | — | — |
+| S4 | A3: FSR automático × `LARP_FSR_VERSION=3.1`, cenários B e C | 12 | 2 h 15 min + 1 partida a frio (referência `fsr31`) |
+| S5 | A4: pressão de memória, 5 braços em rodízio, cenário C | 15 | 3 h 5 min + 2 partidas a frio (referências `720p` e `seriesx`) |
+| S6 | A4: os mesmos 5 braços, cenário D | 15 | 2 h 30 min |
+| — | A5 e A6 | 0 (usam os dados de S1–S6) + repetições de diagnóstico se houver crash | 10 min por crash |
+
+**Total: cerca de 18 h, mais 9 partidas a frio, em 7 sessões.** O tempo de uma partida a frio (compilar todos os pipelines com o cache vazio) **não é conhecido nesta máquina**. Para agendar, reserve 45 min por partida a frio (valor de agenda, não expectativa); com essa reserva o total fica em torno de **24 h 45 min**. Depois da primeira partida a frio (S0), recalcule com o tempo real.
+
+Hipóteses do cálculo: cada rodada de B–E custa a janela medida mais 8 min (restaurar cache e dados, abrir o jogo com cache aquecido, carregar o save, conferir o log, salvar arquivos); cada referência aquecida custa uma partida a frio mais 15 min (trajeto de aquecimento e cópia); cada partida a frio do cenário A custa mais 5 min de restauração e arquivos; cada sessão começa com um reinício e 2 min de espera.
+
+## 1. Regras de ouro
+
+1. Só o `larp.exe` da build de referência (§2.2). Nunca binários de forks, issues ou pacotes de terceiros. Cópia legítima do jogo, sua, fora do repositório.
+2. **Um fator por vez.** Entre dois braços de um ensaio, só muda o que a tabela do ensaio manda mudar.
+3. **Não abra o F10 (menu do larp) nem o F9 (painel) nas sessões de medição**, e não mude opções no menu do próprio jogo. As opções vêm dos arquivos de cada braço (§2.8).
+4. Sem alt-tab durante a captura. A captura começa por tecla de atalho (§4), não clicando na janela do PresentMon.
+5. Rodada que não cumpre o protocolo é **inválida**: anote o motivo (§8) e repita. Nada é descartado em silêncio.
+6. Crash, travamento ou *device removed* não é só rodada inválida: conta como resultado de estabilidade do braço (A6).
+7. Medição com FPS: `LARP_D3D12_DRED`, `LARP_D3D12_DEBUG`, `LARP_CARD_TIMES` e Tracy desligados. O bloco de sessão (§3) limpa as variáveis herdadas.
+
+## 2. Preparação única (S0)
+
+### 2.1 Pastas
+
+Crie esta estrutura (tudo em P:, fora do repositório):
+
+```powershell
+New-Item -ItemType Directory -Force P:\larp-bench\tools, P:\larp-bench\pkg\bin\D3D12, P:\larp-bench\pkg\bin\fsr, P:\larp-bench\pkg\logs, P:\larp-bench\config, P:\larp-bench\ref, P:\larp-bench\work, P:\larp-bench\dl | Out-Null
+```
+
+| Pasta | Conteúdo |
+|---|---|
+| `P:\larp-bench\pkg\` | o **pacote de teste** (raiz): `bin\larp.exe`, `bin\D3D12\`, `bin\fsr\`, `logs\` |
+| `P:\larp-bench\tools\` | PresentMon |
+| `P:\larp-bench\dl\` | downloads originais (um subdiretório novo e vazio por download) |
+| `P:\larp-bench\config\<braço>\` | `settings.ini` de cada braço (§2.8) |
+| `P:\larp-bench\ref\data\` | referência dos dados do título: saves e armazenamento local (§2.7) |
+| `P:\larp-bench\ref\cache-<ref>\` | referências de cache aquecidas, uma por braço (§2.9) |
+| `P:\larp-bench\work\data\` | `LARP_DATA_DIR` de trabalho, restaurado antes de cada rodada |
+| `P:\larp-bench\work\cache-<ref>\` | `LARP_CACHE_DIR` de trabalho de cada referência, sempre no mesmo caminho |
+| `P:\larp-bench\<data>\` | o que cada sessão produz (`csv\`, `logs\`, `zip\`, anotações); `<data>` = `aaaa-mm-dd` |
+
+### 2.2 Pacote de teste e identidade do binário
+
+1. **Binário.** Copie a build de referência e confira o hash:
+   ```powershell
+   Copy-Item P:\larp-build\target\release\larp.exe P:\larp-bench\pkg\bin\larp.exe
+   (Get-FileHash P:\larp-bench\pkg\bin\larp.exe -Algorithm SHA256).Hash
+   # tem de ser 0D6F00101B8894D278F3053086C03633C3ACB26AB3324B5D0E95881F41543E0A
+   git -C P:\larp-build\rc4-src rev-parse HEAD      # tem de ser 2554c234e05ef6e748407c03727e47ebd8eebe6f
+   git -C P:\larp-build\rc4-src status --porcelain   # tem de sair vazio
+   ```
+   O `zip-logs` procura `logs\` na pasta **acima** de `bin\` (`apps/larp/src/ziplogs.rs:629-632`), por isso o exe fica em `pkg\bin\`.
+2. **Agility SDK 1.620** (Microsoft, nuget.org). Baixe no navegador `https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12/1.620.2` para `P:\larp-bench\dl\agility\` e extraia só as duas DLLs (`apps/larp/src/agility.rs:11-13`):
+   ```powershell
+   $n = Get-ChildItem P:\larp-bench\dl\agility\*.nupkg | Select-Object -First 1
+   Copy-Item $n.FullName P:\larp-bench\dl\agility\pkg.zip
+   Expand-Archive P:\larp-bench\dl\agility\pkg.zip P:\larp-bench\dl\agility\x -Force
+   Copy-Item P:\larp-bench\dl\agility\x\build\native\bin\x64\D3D12Core.dll, P:\larp-bench\dl\agility\x\build\native\bin\x64\d3d12SDKLayers.dll P:\larp-bench\pkg\bin\D3D12\
+   Get-ChildItem P:\larp-bench\pkg\bin\D3D12\*.dll | ForEach-Object { $_.Name; $_.VersionInfo.FileVersion; (Get-FileHash $_.FullName).Hash; (Get-AuthenticodeSignature $_.FullName).Status }
+   ```
+   A versão do `D3D12Core.dll` tem de ser `1.620.x`; a assinatura, `Valid`.
+3. **Runtime do FSR** (AMD, oficial). Use o FSR SDK **v2.4.0** (`https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0`; as notas da versão listam FSR Upscaling 4.1.2 com suporte às RX 6000 e FSR 3.1.6). Baixe pelo navegador, da pasta `Kits/FidelityFX/signedbin` da tag `v2.4.0`, os três arquivos `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` e `amd_fidelityfx_framegeneration_dx12.dll` (botão *Download raw file*) para `P:\larp-bench\dl\fsr\`, e copie-os para `P:\larp-bench\pkg\bin\fsr\` (pasta padrão, `docs/environment-variables.md:97`).
+   ```powershell
+   Get-ChildItem P:\larp-bench\pkg\bin\fsr\*.dll | ForEach-Object { $_.Name; $_.VersionInfo.FileVersion; (Get-FileHash $_.FullName).Hash; (Get-AuthenticodeSignature $_.FullName).SignerCertificate.Subject }
+   ```
+   O assinante tem de ser a AMD. **O mesmo runtime vale para toda a etapa A.** Se usar outro runtime oficial, registre versão e hashes e não troque mais.
+4. **Shaders de substituição.** O roteiro usa `LARP_SHADER_REPLACE=P:\larp-build\rc4-src\target\shader-replace` (BUILD_GUIDE §3). Registre o inventário uma vez (comando de BENCHMARKS §1), salvando em `P:\larp-bench\shader-replace.sha256.txt`.
+
+### 2.3 PresentMon 2.3.1
+
+1. Baixe pelo navegador, da página oficial `https://github.com/GameTechDev/PresentMon/releases/tag/v2.3.1`, o arquivo `PresentMon-2.3.1-x64.exe` para `P:\larp-bench\tools\`.
+2. Confira o hash com o digest publicado na release:
+   ```powershell
+   (Get-FileHash P:\larp-bench\tools\PresentMon-2.3.1-x64.exe -Algorithm SHA256).Hash
+   # tem de ser 364E5D98D4D134BD54DD25C22ED2CA2F4883F8BC3ED6502BEE0C151E3436D30C
+   (Get-AuthenticodeSignature P:\larp-bench\tools\PresentMon-2.3.1-x64.exe).Status
+   ```
+   Hash diferente: apague o arquivo e não use.
+3. O PresentMon precisa de privilégio de administrador: ele roda sempre numa **janela do PowerShell aberta como administrador** (o larp roda em outra janela, normal).
+
+### 2.4 Máquina
+
+Faça uma vez e confira no início de cada sessão:
+
+1. **Driver AMD:** não atualize durante a etapa A. Registre a versão do Adrenalin (Adrenalin → Sistema) e a do driver (`32.0.21045.29003` em 2026-12-11, HANDOFF §3; o comando de §2.5 registra).
+2. **Plano de energia:** escolha um e mantenha em todas as sessões. Registre com `powercfg /getactivescheme`.
+3. **Adrenalin, perfil global** (ou um perfil de `larp.exe`): Radeon Chill, Radeon Boost, Anti-Lag, Radeon Super Resolution, Image Sharpening, Enhanced Sync e Frame Rate Target Control **desligados**; sobreposição de métricas, gravação e Instant Replay **desligados**. Anote qualquer item que não puder desligar.
+4. **Windows:** Xbox Game Bar e "Gravar o que aconteceu" desligados; modo Não Perturbe ligado; Windows Update pausado durante a etapa; OneDrive e outras sincronizações pausados; nenhuma verificação antivírus agendada nas sessões. Registre o estado do agendamento de GPU acelerado por hardware (§2.5).
+5. **Apps em segundo plano:** feche navegador, Discord, Steam, launchers e qualquer overlay. Fica só o que este roteiro usa (duas janelas do PowerShell).
+6. **Monitor:** mesma resolução, taxa de atualização e FreeSync em todas as sessões. Registre os três.
+7. **Limite de FPS:** nenhum limitador externo (driver, Chill, RTSS). O limite do título fica fixo em `frame_rate = 240` no `settings.ini` de todos os braços (§2.8), o maior valor que o título aceita (`crates/larp-game/src/settings.rs:386-396`), para que o limite do jogo não esconda o limite real; a sincronia com a tela fica registrada na coluna `SyncInterval` do CSV.
+8. **ReBAR/SAM e PCIe:** registre se o Smart Access Memory está ligado e o barramento (Adrenalin → Sistema → Detalhes do hardware).
+
+### 2.5 Registro do ambiente
+
+No início de **cada** sessão, depois de colar o bloco 1 de §3 (ele define `$Out`), rode:
+
+```powershell
+& {
+  'data: ' + (Get-Date -Format o)
+  'fonte: ' + (git -C P:\larp-build\rc4-src rev-parse HEAD)
+  'fonte limpo: ' + [string]::IsNullOrEmpty((git -C P:\larp-build\rc4-src status --porcelain))
+  Get-FileHash P:\larp-bench\pkg\bin\larp.exe, P:\larp-bench\pkg\bin\D3D12\*.dll, P:\larp-bench\pkg\bin\fsr\*.dll -Algorithm SHA256 | Format-Table Hash, Path -AutoSize | Out-String -Width 300
+  Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion, DriverDate, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate
+  Get-CimInstance Win32_Processor | Format-List Name
+  Get-CimInstance Win32_PhysicalMemory | Format-Table Capacity, Speed, ConfiguredClockSpeed -AutoSize
+  $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; 'Windows: ' + $v.DisplayVersion + ' build ' + $v.CurrentBuild + '.' + $v.UBR
+  powercfg /getactivescheme
+  'HwSchMode (2 = HAGS ligado): ' + (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' -ErrorAction SilentlyContinue).HwSchMode
+  'PresentMon: ' + (Get-FileHash P:\larp-bench\tools\PresentMon-2.3.1-x64.exe).Hash
+} | Out-File -Encoding utf8 "$Out\ambiente.txt"
+```
+
+Acrescente à mão, no fim do arquivo: versão do Adrenalin, estado de SAM, barramento, FreeSync, plano de energia escolhido e qualquer item de §2.4 que não ficou como pedido.
+
+### 2.6 Primeira execução de conferência (não é medição)
+
+1. Abra o PowerShell normal e cole os blocos 1 e 2 de §3. Ainda não há `$TitleId`: deixe `<id>` como está.
+2. Rode o jogo uma vez com cache vazio, só para conferir o pacote:
+   ```powershell
+   New-Item -ItemType Directory -Force P:\larp-bench\work\data, P:\larp-bench\work\cache-base | Out-Null
+   Start-Larp -Stem conferencia -Ref base
+   ```
+   Na primeira partida, **o teclado, o mouse e o controle ficam bloqueados** até o contador de compilação no topo da janela chegar a 100% (`docs/setup-and-quickstart.md:89-95`). Depois aparece uma tela parada que espera Enter/Start: é normal.
+3. Ao chegar ao menu do jogo, saia. Confira o log com `Show-Conferencia P:\larp-bench\pkg\logs\play.log` (bloco 2):
+   - `larp           build ... commit 2554c234e05e` (o commit da build);
+   - `exe            larp.exe 20803072 bytes, SHA-256 0d6f0010...` (o hash do exe);
+   - **nenhuma** linha `D3D12 runtime: asking Windows ...` (se houver, o Agility não está certo: volte a §2.2);
+   - a linha `gpu            AMD Radeon RX 6600 ...`, com o driver.
+4. Descubra o id do título: é a única pasta de 8 caracteres hexadecimais em `P:\larp-bench\work\data\`. Troque `<id>` por ele no bloco 1 (§3) e guarde o bloco atualizado num arquivo de texto seu, fora do repositório.
+5. Anote o tempo desta partida a frio (do início até a linha `pipelines: every queued one is made, the title gets its input`, `crates/larp-gpu/src/pipeline/make.rs:2041`) e recalcule o tempo total de §0.
+
+### 2.7 Saves e trajetos
+
+1. **Saves (um por cenário).** Crie primeiro os arquivos de §2.8. Depois coloque o `settings.ini` da `base` e abra o jogo (o cache da conferência já está aquecido, a partida é mais curta):
+   ```powershell
+   Copy-Item P:\larp-bench\config\base\settings.ini "P:\larp-bench\work\data\$TitleId\settings.ini" -Force
+   Remove-Item "P:\larp-bench\work\data\$TitleId\menu_style.ini" -ErrorAction SilentlyContinue
+   Start-Larp -Stem saves -Ref base
+   ```
+   Jogue até cada ponto de partida e salve num espaço de save próprio do cenário: B (ponto parado com câmera fixa), C (área movimentada), D (início da direção rápida), E (início do roteiro longo). Depois saia do jogo e copie os dados como referência:
+   ```powershell
+   robocopy P:\larp-bench\work\data P:\larp-bench\ref\data /MIR
+   Remove-Item "P:\larp-bench\ref\data\$TitleId\menu_style.ini" -ErrorAction SilentlyContinue
+   ```
+   Os saves ficam em `<LARP_DATA_DIR>\<id>\saves`, ao lado do `settings.ini` (`crates/larp-hle/src/runtime.rs:118-128`). Antes de cada rodada, a função `Restore-Tentativa` devolve exatamente esta referência: o save é sempre o mesmo.
+2. **Trajetos.** Escreva em `P:\larp-bench\cenarios.md` cada trajeto com pontos de referência visíveis (esquinas, prédios, placas), a velocidade e o que fazer com a câmera, e ensaie cada um duas vezes sem medir. Requisitos em §5.
+
+### 2.8 Configurações por braço (`settings.ini`)
+
+O `settings.ini` do título (`<LARP_DATA_DIR>\<id>\settings.ini`, `crates/larp-hle/src/runtime.rs:124-128`) é um ini com seções; o programa lê as chaves `chave = valor` (`crates/larp-hle/src/settings/file.rs:1-3,114-121`). Crie um arquivo por configuração, em UTF-8 sem BOM:
+
+`P:\larp-bench\config\base\settings.ini`
+```ini
+[picture]
+resolution = 1920x1080
+upscaler = fsr
+frame_generation = off
+frame_rate = 240
+```
+
+| Configuração | Diferença em relação a `base` | Fonte |
+|---|---|---|
+| `base` | — (`upscaler = fsr` explícito: é o que o padrão escolhe numa AMD com `fsr\` presente, mas sem depender da detecção, `docs/environment-variables.md:77`) | `settings.rs:359-421,540-550` |
+| `r0` | `upscaler = off` (fica o upscaler do título, a 2/3 da saída) | `settings.rs:399-405` |
+| `720p` | `resolution = 1280x720` | `settings.rs:359-384` |
+
+As demais opções ficam no padrão do título (chave ausente), iguais em todos os braços. O `menu_style.ini` (console, `stream_budget`, `card_budget`, painel, modo de tela) é **apagado** em cada restauração: console e orçamentos vêm sempre da linha de comando (`crates/larp-hle/src/settings.rs:546-548`; `apps/larp/src/run.rs:980-1097`). O modo de tela vem de `LARP_DISPLAY_MODE=borderless` no bloco 1.
+
+Console: a linha de comando sempre passa `--console`. Sem a opção, o programa usaria o console do menu, ou Series X (`apps/larp/src/main.rs:150-153`). O roteiro fixa **Series S** na base, a recomendação do upstream para 8 GB (`docs/recommended-settings.md:37`), e testa Series X no A4.
+
+### 2.9 Referências de cache aquecidas
+
+O manifesto de pipelines tem uma identidade que inclui o executável, os shaders de substituição, **o caminho da pasta** e toda variável `LARP_*`/`VKD3D_*` que não seja só de runtime (BENCHMARKS §3; `crates/larp-gpu/src/pipeline/manifest.rs:54-98,454-476,587-603`). Por isso cada referência é aquecida **com o ambiente exato do seu braço** e restaurada **sempre no mesmo caminho** (`P:\larp-bench\work\cache-<ref>`).
+
+| Referência | Configuração | Variáveis extras | Linha de comando | Usada por |
+|---|---|---|---|---|
+| `base` | `base` | — | `--console series-s` | A1, A2-R1, A3-base, A4-base, A4-card6144, A4-stream3072 |
+| `r0` | `r0` | — | `--console series-s` | A2-R0 |
+| `fsr31` | `base` | `LARP_FSR_VERSION=3.1` | `--console series-s` | A3-fsr31 |
+| `720p` | `720p` | — | `--console series-s` | A4-720p |
+| `seriesx` | `base` | — | `--console series-x` | A4-seriesx |
+
+`--card-budget` e `--stream-budget` são opções de linha de comando, não variáveis, e não entram na identidade; por isso esses dois braços usam a referência `base`. Anote isso como premissa: se um deles mostrar `pipeline warm manifest: made under another build ...`, a rodada é inválida e é preciso uma referência própria.
+
+**Procedimento de aquecimento (idêntico para todas):**
+
+1. Bloco 1 e 2 de §3 colados; restauração a frio no caminho da referência:
+   ```powershell
+   Restore-Tentativa -Config base -Ref base -Frio      # troque config e ref pelos da tabela
+   Start-Larp -Stem aquecimento-base -Ref base -Opcoes '--console series-s'   # e -Vars @{ LARP_FSR_VERSION = '3.1' } na fsr31
+   ```
+2. Espere a compilação terminar (100%), passe da tela de espera, carregue o save do cenário B, fique 1 min parado; carregue o de C e faça o trajeto C; carregue o de D e faça o trajeto D. Saia pelo menu do jogo.
+3. Confira que `P:\larp-bench\work\cache-<ref>\pipelines\blobs-*\warm-manifest-v1.bin` existe e copie a referência:
+   ```powershell
+   Get-ChildItem P:\larp-bench\work\cache-base\pipelines -Recurse -Filter warm-manifest-v1.bin
+   robocopy P:\larp-bench\work\cache-base P:\larp-bench\ref\cache-base /MIR
+   ```
+4. Rode **uma** vez com a referência restaurada (`Restore-Tentativa -Config base -Ref base`, depois `Start-Larp ...`) e confira no log `pipeline warm manifest: loaded, ... entries=<n>` (`manifest.rs:210`). Se aparecer `made under another build, driver or another setting ...` (`manifest.rs:214-218`), o ambiente da execução não é o do aquecimento: corrija e refaça a referência.
+
+Quando preparar: `base` em S0; `r0` no início de S3; `fsr31` no início de S4; `720p` e `seriesx` no início de S5.
+
+## 3. Blocos da sessão (copiar e colar)
+
+Abra duas janelas: **PowerShell normal** (larp) e **PowerShell como administrador** (PresentMon).
+
+**Bloco 1 — PowerShell normal, no início de cada sessão.** Limpa variáveis herdadas e define o ambiente comum a todos os braços.
+
+```powershell
+$Data    = Get-Date -Format 'yyyy-MM-dd'
+$Bench   = 'P:\larp-bench'
+$Pkg     = "$Bench\pkg"
+$Out     = "$Bench\$Data"
+$TitleId = '<id>'        # pasta de 8 caracteres hexadecimais (§2.6, passo 4)
+New-Item -ItemType Directory -Force "$Out\csv", "$Out\logs", "$Out\zip" | Out-Null
+
+Get-ChildItem Env: | Where-Object { $_.Name -like 'LARP_*' -or $_.Name -like 'VKD3D_*' -or $_.Name -eq 'RUST_LOG' } |
+  ForEach-Object { Remove-Item -LiteralPath ('Env:' + $_.Name) }
+$env:LARP_DATA_DIR       = "$Bench\work\data"
+$env:LARP_SHADER_REPLACE = 'P:\larp-build\rc4-src\target\shader-replace'
+$env:LARP_DISPLAY_MODE   = 'borderless'
+$env:NO_COLOR            = '1'   # play.log sem códigos de cor ANSI; não é LARP_*, não entra na identidade do manifesto
+$env:BENCH_GAME_EXE      = '<caminho completo do executável do jogo>'
+Set-Location $Pkg
+```
+
+Se você joga com teclado e mouse, acrescente aqui as mesmas variáveis de controle do seu launcher habitual (`LARP_CONTROLS`, `LARP_PROMPTS` etc.). Elas entram na identidade do manifesto: têm de ser **iguais no aquecimento de todas as referências e em todas as rodadas**. Nunca mude este bloco no meio da etapa; se mudar, todas as referências precisam ser refeitas.
+
+**Bloco 2 — PowerShell normal, logo depois do bloco 1.** Define as funções do roteiro (só existem nesta janela; nada é instalado).
+
+```powershell
+function Restore-Tentativa {
+  param([Parameter(Mandatory)][string]$Config, [Parameter(Mandatory)][string]$Ref, [switch]$Frio)
+  robocopy "$Bench\ref\data" "$Bench\work\data" /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "robocopy dos dados falhou ($LASTEXITCODE)" }
+  Copy-Item "$Bench\config\$Config\settings.ini" "$Bench\work\data\$TitleId\settings.ini" -Force
+  Remove-Item "$Bench\work\data\$TitleId\menu_style.ini" -ErrorAction SilentlyContinue
+  $cache = "$Bench\work\cache-$Ref"
+  if ($Frio) {
+    if (Test-Path $cache) { Remove-Item $cache -Recurse -Force }
+    New-Item -ItemType Directory $cache | Out-Null
+  } else {
+    robocopy "$Bench\ref\cache-$Ref" $cache /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy do cache falhou ($LASTEXITCODE)" }
+  }
+  New-Item -ItemType Directory -Force "$Pkg\logs" | Out-Null
+  Get-ChildItem "$Pkg\logs" -File | Remove-Item
+  "restaurado: config=$Config ref=$Ref frio=$Frio"
+}
+
+function Start-Larp {
+  param([Parameter(Mandatory)][string]$Stem, [Parameter(Mandatory)][string]$Ref,
+        [string]$Opcoes = '--console series-s', [hashtable]$Vars = @{})
+  $env:LARP_CACHE_DIR = "$Bench\work\cache-$Ref"
+  foreach ($k in $Vars.Keys) { Set-Item -LiteralPath "Env:$k" -Value $Vars[$k] }
+  try {
+    (Get-Date).ToUniversalTime().ToString('o') | Set-Content "$Pkg\logs\$Stem.inicio-utc.txt"
+    cmd /c "$Pkg\bin\larp.exe run `"%BENCH_GAME_EXE%`" $Opcoes --execute > $Pkg\logs\play.log 2>&1"
+    "exit code $LASTEXITCODE" | Set-Content "$Pkg\logs\$Stem.saida.txt"
+    "larp terminou: exit code $LASTEXITCODE"
+  } finally {
+    foreach ($k in $Vars.Keys) { Remove-Item -LiteralPath "Env:$k" -ErrorAction SilentlyContinue }
+  }
+}
+
+function Show-Conferencia {
+  param([Parameter(Mandatory)][string]$Log)
+  $itens = [ordered]@{
+    'commit (esperado 2554c234e05e)'      = 'larp           build'
+    'exe'                                 = 'exe            larp.exe'
+    'opções e variáveis'                  = 'launch         '
+    'GPU e driver'                        = 'gpu            '
+    'Agility: TEM DE FICAR VAZIO'         = 'D3D12 runtime: asking Windows'
+    'manifesto'                           = 'pipeline warm manifest:'
+    'FSR (runs=)'                         = "the title's upscaler context made"
+    'FSR pedido (LARP_FSR_VERSION)'       = 'FSR: overriding upscaler version'
+    'orçamento de VRAM pedido'            = '(--card-budget)'
+    'orçamento de streaming'              = 'pool budget lowered'
+    'streaming sem memória'             = 'streamed loads were refused'
+    'controle liberado'                   = 'every queued one is made'
+    'pausa por folga de commit'           = 'commit headroom fell below 4 GiB'
+    'retomada da retenção'                = 'drawn-pipeline and quad mask variant retention'
+    'colapso de espera de GPU'            = 'session watch: frames wait for the GPU'
+    'device removed'                      = 'device removed'
+    'pânico'                              = 'panicked'
+  }
+  foreach ($nome in $itens.Keys) {
+    "== $nome"
+    Select-String -LiteralPath $Log -SimpleMatch -Pattern $itens[$nome] | Select-Object -First 5 | ForEach-Object { "  $($_.LineNumber): $($_.Line)" }
+  }
+  "== recusas do pager (linhas): " + @(Select-String -LiteralPath $Log -SimpleMatch -Pattern "for the title's budget and").Count
+}
+
+function Save-Tentativa {
+  param([Parameter(Mandatory)][string]$Stem)
+  & "$Pkg\bin\larp.exe" zip-logs
+  $zip = Get-ChildItem "$Pkg\logs\larp-logs-*.zip" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+  if ($zip) { Move-Item $zip.FullName "$Out\zip\$Stem.zip" } else { Write-Warning 'zip-logs nao gerou zip' }
+  Copy-Item "$Pkg\logs\play.log" "$Out\logs\$Stem.play.log"
+  Copy-Item "$Pkg\logs\$Stem.*.txt" "$Out\logs\"
+  if (Test-Path "$Out\csv\$Stem-1.csv") { Move-Item "$Out\csv\$Stem-1.csv" "$Out\csv\$Stem.csv" }
+  Show-Conferencia "$Out\logs\$Stem.play.log"
+}
+```
+
+**Bloco 3 — PowerShell como administrador, no início de cada sessão.**
+
+```powershell
+$Data = Get-Date -Format 'yyyy-MM-dd'
+$Out  = "P:\larp-bench\$Data"
+$PM   = 'P:\larp-bench\tools\PresentMon-2.3.1-x64.exe'
+New-Item -ItemType Directory -Force "$Out\csv" | Out-Null
+
+# Cenários B–E: espera a tecla ALT+SHIFT+F11, descarta 5 s e grava a janela.
+function Start-Captura {
+  param([Parameter(Mandatory)][string]$Stem, [Parameter(Mandatory)][int]$Segundos)
+  $a = @('--process_name', 'larp.exe', '--output_file', "$Out\csv\$Stem.csv", '--hotkey', 'ALT+SHIFT+F11',
+         '--delay', '5', '--timed', "$Segundos", '--terminate_after_timed', '--stop_existing_session')
+  "$(Get-Date -Format o)  $PM $($a -join ' ')" | Add-Content "$Out\presentmon-comandos.txt"
+  & $PM @a
+}
+
+# Cenário A: grava desde antes do lançamento, com horário local (TimeInDateTime).
+function Start-CapturaA {
+  param([Parameter(Mandatory)][string]$Stem)
+  $a = @('--process_name', 'larp.exe', '--output_file', "$Out\csv\$Stem.csv", '--date_time',
+         '--timed', '3600', '--terminate_after_timed', '--stop_existing_session')
+  "$(Get-Date -Format o)  $PM $($a -join ' ')" | Add-Content "$Out\presentmon-comandos.txt"
+  & $PM @a
+}
+```
+
+Sobre o comando do PresentMon: é o comando fixo de BENCHMARKS §4, sem `--v2_metrics`, sem `--no_track_display` e sem `--no_track_gpu`, com três acréscimos: `--hotkey` (começar sem alt-tab; o PresentMon acrescenta `-1` ao nome do arquivo, e `Save-Tentativa` renomeia), `--stop_existing_session` (encerra uma sessão de captura que tenha ficado aberta) e, no cenário A, `--date_time` (BENCHMARKS §6). A tecla vale mesmo com a janela do jogo em foco. Cada linha usada fica em `<data>\presentmon-comandos.txt`.
+
+**Nome dos arquivos:** `<data>_<ensaio>_<cenário>_<braço>_r<n>`, por exemplo `2026-12-14_A1_C_base_r2`. `r<n>` conta **tentativas** (r1, r2, r3, r4…), válidas ou não; a validade vai nas anotações (§9). Nunca reaproveite um nome.
+
+## 4. Procedimento de uma tentativa
+
+**Início de cada sessão:** reinicie o PC, espere 2 min sem tocar em nada, abra as duas janelas, cole os blocos 1, 2 e 3 e gere o `ambiente.txt` (§2.5).
+
+### Cenários B, C, D e E
+
+1. Janela normal: `$Stem = '<data>_<ensaio>_<cenário>_<braço>_r<n>'` e `Restore-Tentativa -Config <config> -Ref <ref>` (valores na tabela do ensaio, §6).
+2. Janela admin: `Start-Captura -Stem '<o mesmo nome>' -Segundos <janela>` (60, 120, 90 ou 3000; §5). Ele fica esperando a tecla.
+3. Janela normal: `Start-Larp -Stem $Stem -Ref <ref> -Opcoes '<linha de comando>' [-Vars @{...}]`.
+4. No jogo: passe da tela de espera, carregue o save do cenário e espere o mundo aparecer por completo.
+5. Vá até o marcador de início (§5), **aperte ALT+SHIFT+F11 e comece o trajeto no mesmo instante**. Os primeiros 5 s não entram (estabilização); a janela medida vem depois.
+6. Faça o trajeto até o PresentMon terminar sozinho (a janela dele volta ao prompt). Use um cronômetro de celular: 5 s + a janela.
+7. Saia pelo menu do jogo (ou Alt+F4 se não houver opção). Espere a janela normal mostrar `larp terminou`.
+8. Janela normal: `Save-Tentativa -Stem $Stem`. Leia a conferência (§7) e preencha a linha da tentativa (§9).
+9. Espere 30 s e passe à próxima.
+
+### Cenário A (partida a frio)
+
+1. Janela normal: `$Stem = ...` e `Restore-Tentativa -Config base -Ref base -Frio`.
+2. Janela admin: `Start-CapturaA -Stem '<o mesmo nome>'`.
+3. Janela normal: `Start-Larp -Stem $Stem -Ref base`. **Não toque em nada** até a compilação chegar a 100%.
+4. Quando o contador some e aparece a tela de espera, conte 30 s, saia (Alt+F4) e, na janela admin, aperte **Ctrl+C** para fechar o CSV.
+5. `Save-Tentativa -Stem $Stem`. O tempo até o marcador é: horário da linha `pipelines: every queued one is made, the title gets its input` no `play.log` (UTC, sufixo `Z`) menos o horário em `<stem>.inicio-utc.txt` (UTC). Se a linha não aparecer, use o marcador alternativo de BENCHMARKS §6 e anote.
+6. Opcional, para a análise: `& "$Pkg\bin\larp.exe" startup-report --log "$Out\logs\$Stem.play.log"` imprime a linha do tempo da partida sem abrir o jogo (`docs/environment-variables.md:20`). Salve a saída em `$Out\logs\$Stem.startup.txt`.
+
+## 5. Cenários
+
+Os trajetos são seus (§2.7); estas são as regras. As janelas e os `--delay`/`--timed` são os de BENCHMARKS §6.
+
+| ID | Trajeto | Janela medida | Marcador de início | Captura |
+|---|---|---|---|---|
+| A | Partida com cache vazio, do lançamento até o controle liberado | até a linha `pipelines: every queued one is made, the title gets its input` (`make.rs:2041`) | o lançamento (`<stem>.inicio-utc.txt`) | `Start-CapturaA` |
+| B | **Parado**, câmera fixa, sem tocar no mouse/controle | 60 s | save B carregado e mundo completo | `Start-Captura -Segundos 60` |
+| C | **Área movimentada**: 60 s a pé e 60 s de carro pelo mesmo trecho, com trânsito e pedestres. O trajeto precisa durar pelo menos 125 s | 120 s | o primeiro passo a partir do save C | `Start-Captura -Segundos 120` |
+| D | **Direção rápida** por região que **não foi visitada nesta execução do jogo**, a velocidade máxima possível, em linha o mais reta possível, por pelo menos 95 s | 90 s | a primeira aceleração a partir do save D | `Start-Captura -Segundos 90` |
+| E | **Sessão longa**: roteiro fixo que mistura a pé, carro e passagens repetidas pelas áreas de C e D, sem menus, com pelo menos 50 min e 5 s | 3000 s | o primeiro movimento a partir do save E | `Start-Captura -Segundos 3000` |
+
+Em B, a câmera parada precisa olhar sempre para o mesmo ponto. Em C e D, siga os mesmos pontos de referência em todas as tentativas. Em E, uma parada para pausar o jogo invalida a tentativa.
+
+## 6. Ensaios
+
+Repetições: **3 tentativas válidas por braço e cenário**, alternando os braços (A, B, A, B, A, B) na mesma sessão. Em A4, os cinco braços giram em rodízio (base, 720p, seriesx, card6144, stream3072, e de novo), três voltas por cenário.
+
+### A1 — linha de base (S1 e S2)
+
+| Braço | Configuração | Referência | Variáveis extras | Linha de comando |
+|---|---|---|---|---|
+| `base` | `base` | `base` (cenário A: `base` a frio) | — | `--console series-s` |
+
+- **Cenários e ordem:** S1: A (3×), B (3×), C (3×), D (3×). S2: E (3×).
+- **Validar em cada tentativa (B–E):** `pipeline warm manifest: loaded` com `entries=<n>`; linha do FSR com `runs=<provider>` (`crates/larp-gpu/src/fsr.rs:330-344`); nenhuma linha `D3D12 runtime: asking Windows`; a linha `launch` igual à da referência. No cenário A: **nenhuma** linha `loaded` (o cache tem de estar vazio).
+- **O que olhar no log:** a linha periódica (a cada 5 s) `<fps> fps, <ms> ms/frame (<cpu> ms preparing ...; <gpu> ms on the GPU ...), <draws> draws/frame; dropped per frame: <n> without a host pipeline (<m> being made)` (`crates/larp-gpu/src/host.rs:15227-15241`); o `<gpu>` é o tempo **esperando pela GPU** por frame (`host.rs:14815-14817`). Logo abaixo, `card memory, the system's count: the card's own in use X MB of a budget of Y MB, the PC's shared with the card in use Z MB of W MB` (`host.rs:2262-2269`): "card's own" é o grupo **LOCAL** (VRAM) e "PC's shared" é o **NON_LOCAL** (memória do PC vista pela placa) de `QueryVideoMemoryInfo` (`host.rs:17974-17977`). Uma vez: `streamed memory: the title's pool budget lowered from N MB to M MB (auto for this card's memory) ...` (`crates/larp-gpu/src/pager.rs:267-275`). A cada minuto: `memory: process ... ; process commit X MB; system commit Y of Z MB` (`crates/larp-gpu/src/shadow.rs:1733-1744`, `host.rs:2357-2361`) e `session watch ...: minute <n>: in the world <fps> fps with <ms> ms a frame waiting for the GPU` (`crates/larp-gpu/src/sessionwatch.rs:302-319`).
+- **Limite da build release:** a linha de memória do layer com target, classes e heaps de textura (`cardmem.rs:355`) é **debug** e não sai no `play.log` desta build (`crates/larp-gpu/src/hostmem.rs:400-468`; `crates/larp-core/src/logging.rs:48-52`). Não é falha sua; a análise usa as linhas info acima.
+
+### A2 — P0.1b: upscaler do layer off × FSR (S3)
+
+| Braço | Configuração | Referência | Variáveis extras | Linha de comando |
+|---|---|---|---|---|
+| `r0` | `r0` | `r0` | — | `--console series-s` |
+| `r1` | `base` | `base` | — | `--console series-s` |
+
+- **Cenários e ordem:** B (r0, r1, r0, r1, r0, r1), depois C, depois D.
+- **Validar:** r0 **sem** a linha `the title's upscaler context made`; r1 **com** `runs=<provider>`. Manifesto `loaded` nos dois.
+- **Registrar:** resolução interna efetiva de cada braço: r0 = 2/3 da saída (BENCHMARKS §6.1); r1 = a escala do FSR, com os campos `max_render`/`max_upscale` da linha do FSR (`fsr.rs:331-344`).
+- **Depois de S3:** entregue os dados e espere a análise antes de S4 (§0).
+
+### A3 — P0.2: qual FSR roda (S4)
+
+| Braço | Configuração | Referência | Variáveis extras | Linha de comando |
+|---|---|---|---|---|
+| `base` | `base` | `base` | — | `--console series-s` |
+| `fsr31` | `base` | `fsr31` | `-Vars @{ LARP_FSR_VERSION = '3.1' }` | `--console series-s` |
+
+- **Cenários e ordem:** B (base, fsr31, alternados, 3 válidas cada), depois C.
+- **Validar:** no braço `fsr31`, a linha `FSR: overriding upscaler version (LARP_FSR_VERSION)` com `requested=3.1 selected=3.1.<x>` (`fsr.rs:278-296`). Se ela **não** aparecer, a versão não está na lista do runtime e a variável foi ignorada sem aviso: pare o ensaio e anote. `runs=` tem de ser **diferente** entre os braços; igual ou `?` torna o ensaio inconclusivo (BENCHMARKS §6.2). A linha `launch` do braço `fsr31` mostra `LARP_FSR_VERSION=3.1`; a do `base`, não.
+
+### A4 — P0.3: pressão de memória, um fator por vez (S5 e S6)
+
+| Braço | Configuração | Referência | Variáveis extras | Linha de comando |
+|---|---|---|---|---|
+| `base` | `base` | `base` | — | `--console series-s` |
+| `720p` | `720p` | `720p` | — | `--console series-s` |
+| `seriesx` | `base` | `seriesx` | — | `--console series-x` |
+| `card6144` | `base` | `base` | — | `--console series-s --card-budget 6144` |
+| `stream3072` | `base` | `base` | — | `--console series-s --stream-budget 3072` |
+
+- **Cenários e ordem:** S5: C, rodízio dos cinco braços, três voltas. S6: D, idem.
+- **Por que esses valores:** `--card-budget 6144` reduz o budget que o layer considera (o menor entre ele e o do sistema, `crates/larp-gpu/src/cardmem.rs:95-102`) e, por isso, também o orçamento automático de streaming, que passa a ser 1/3 dele (`pager.rs:180-188`, `:229-235`). `--stream-budget 3072` fica acima do orçamento automático de uma placa de 8 GB (1/3 de no máximo 8 GiB) e abaixo do orçamento do título, porque o layer só reduz (`pager.rs:179,227-228`); valores abaixo do automático deixam o streaming sem memória e podem encerrar o jogo (`docs/setup-and-quickstart.md:80`). Ambos são ensaios separados, como pede o PHASE1 A4.
+- **Validar:** a linha `launch` mostra as opções do braço. `card6144`: `card memory: budget 6144 MB (--card-budget); the lower of it and the system's holds` (`cardmem.rs:101`) e `pool budget lowered ... (auto for this card's memory)`. `stream3072`: `pool budget lowered from N MB to 3072 MB (--stream-budget)`. `720p`: a imagem em 1280×720 e o `max_upscale` da linha do FSR; anote o que ela mostrar. `seriesx`: `--console series-x` na linha `launch`. Manifesto `loaded` em todos.
+- **O que olhar:** a série de `card memory` (LOCAL próprio contra o budget; NON_LOCAL sozinho não indica despejo), as linhas de recusa `streamed memory: N refusals of X MB in all for the title's budget and ...` (`pager.rs:1134-1160,1240`), o aviso `streamed memory: the title's budget of N MB was asked for at launch, and M streamed loads were refused ...` se aparecer (`pager.rs:1177-1189,1241-1243`) e o tempo de espera de GPU da linha periódica.
+
+### A5 — P0.4: atribuição do teto e pressão de RAM (sem rodadas novas)
+
+Usa as tentativas de A1 nos cenários **A, C, D e E** (FG desligada, sem limitador além do `frame_rate = 240`). Nada para rodar; confira só que essas tentativas de A1 estão completas.
+
+- **O que olhar (a análise faz, mas você pode conferir):** ms preparando (CPU) × ms esperando pela GPU × `dropped per frame: <n> without a host pipeline (<m> being made)` (`host.rs:15227-15241`); a folga de commit na linha `memory:` de cada minuto (`host.rs:2357-2361`); o aviso `pipelines: Windows commit headroom fell below 4 GiB; pausing drawn-pipeline and quad mask variant retention to avoid OOM until it is back to 6 GiB` (`crates/larp-gpu/src/pipeline/make.rs:558`) e a retomada `pipelines: drawn-pipeline and quad mask variant retention ...` (`make.rs:449-459,518`).
+
+### A6 — estabilidade (todas as sessões)
+
+- Em cada tentativa, registre: código de saída (`<stem>.saida.txt`), crash, travamento (o jogo para de responder), *device removed* (linha `host GPU device removed ...` no log) e se o jogo fechou sozinho. O `crashes.log` do título vai dentro do zip (`<LARP_DATA_DIR>\<id>\crashes.log`).
+- **Para cada crash:** faça **uma** tentativa de diagnóstico separada, no mesmo braço e cenário, com `-Vars @{ LARP_D3D12_DRED = '1' }` e o nome `<data>_<ensaio>_<cenário>_<braço>_dred_r<n>`, sem PresentMon. Essa variável muda a identidade do manifesto: a linha `made under another build ...` é esperada aqui e a tentativa **não entra** nas métricas de FPS. Depois, a restauração normal da próxima tentativa devolve o cache do braço.
+- A tentativa que crashou não conta como válida para FPS; faça outra até completar 3 válidas e anote "crashes / tentativas" do braço.
+
+## 7. Conferência do `play.log` (o que `Show-Conferencia` mostra)
+
+| Item | Esperado | Se não |
+|---|---|---|
+| `larp build ... commit` | `commit 2554c234e05e` | build errada: pare |
+| `exe larp.exe ... SHA-256` | `0d6f0010...1e0a` (o hash completo de §2.2) | pare |
+| `launch` | as opções e as variáveis `LARP_*` do braço (caminhos aparecem como `<path>`; `apps/larp/src/header.rs:134-144`) | inválida |
+| `D3D12 runtime: asking Windows` | **nenhuma** linha | inválida (Agility fora da configuração) |
+| `pipeline warm manifest:` | `loaded ... entries=<n>` em B–E; nada de `loaded` no cenário A | `made under another build ...`: inválida (exceto `dred`) |
+| `the title's upscaler context made` | `runs=<provider>`, exceto no braço `r0` | `runs=?`: inconclusiva |
+| `FSR: overriding upscaler version` | só no braço `fsr31` | ausente em `fsr31`: pare A3 |
+| `(--card-budget)` / `pool budget lowered` | conforme o braço (§6) | inválida |
+| `every queued one is made` | uma vez por execução | anote |
+| `commit headroom fell below 4 GiB`, `session watch: frames wait for the GPU` | podem aparecer: são dados, não erros | anote o horário |
+| `device removed`, `panicked` | nenhuma | crash: A6 |
+
+Os horários do `play.log` estão em UTC (sufixo `Z`). Os do CSV com `--date_time` estão no horário local.
+
+## 8. Rodada inválida
+
+Marque a tentativa como inválida, anote o motivo e repita quando acontecer qualquer um destes:
+
+- alt-tab, notificação na tela, janela de outro programa por cima, F9/F10 abertos, menu do jogo aberto durante a janela;
+- o PresentMon não gravou, gravou outro processo, terminou antes da hora ou o trajeto acabou antes da janela;
+- trajeto diferente do escrito (caminho errado, batida que parou o carro, câmera fora do ponto em B);
+- cache no estado errado: manifesto `made under another build ...` (exceto `dred`) ou `loaded` no cenário A;
+- Agility fora da configuração (linha `D3D12 runtime: asking Windows ...`);
+- a linha `launch` diferente da esperada para o braço, ou commit/hash diferentes;
+- mais de uma swap chain com presents na janela sem que a principal seja clara, ou `PresentMode` mudando no meio da janela (a análise confere);
+- aviso `... streamed loads were refused for it ...` (streaming sem memória, `pager.rs:1177-1189`) fora do esperado para o braço;
+- qualquer item de §2.4 fora do lugar (overlay ligado, limitador, driver ou plano de energia diferentes).
+
+Crash, travamento ou *device removed*: inválida **para FPS**, mas conta em A6.
+
+## 9. Anotações
+
+Crie `P:\larp-bench\<data>\anotacoes.csv` (separador `;`, abre no Excel) com este cabeçalho e uma linha por tentativa, inclusive as inválidas:
+
+```text
+data;hora_inicio;ensaio;cenario;braco;tentativa;arquivo;referencia;manifesto;runs;fsr_pedido;agility_ok;launch_ok;exit_code;crash;valida;motivo;obs
+```
+
+Exemplo de preenchimento (valores fictícios de formato, não de desempenho): `2026-12-14;14:05;A1;C;base;r2;2026-12-14_A1_C_base_r2;base;loaded;<provider>;;sim;sim;0;nao;sim;;`.
+
+Anote em `obs` qualquer coisa estranha que você viu na tela (texturas borradas, pop-in, travadas), com o horário aproximado.
+
+## 10. O que entregar
+
+Ao fim de cada sessão, a pasta `P:\larp-bench\<data>\` deve ter:
+
+| Item | Onde |
+|---|---|
+| CSVs do PresentMon | `csv\<stem>.csv` |
+| `play.log` de cada tentativa, com horário de início e código de saída | `logs\<stem>.play.log`, `logs\<stem>.inicio-utc.txt`, `logs\<stem>.saida.txt` |
+| `zip-logs` de cada tentativa | `zip\<stem>.zip` |
+| linhas exatas do PresentMon | `presentmon-comandos.txt` |
+| ambiente | `ambiente.txt` (§2.5), com os acréscimos manuais |
+| anotações | `anotacoes.csv` (§9) |
+
+Uma vez, em `P:\larp-bench\`: `cenarios.md`, `shader-replace.sha256.txt` e a pasta `config\`. Revise os zips antes de compartilhar fora da máquina (o `zip-logs` mascara caminhos de perfil comuns, `docs/environment-variables.md:21`). Depois avise o coordenador com o caminho da pasta; a análise roda nos agentes.

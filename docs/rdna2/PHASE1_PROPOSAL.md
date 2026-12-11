@@ -35,7 +35,7 @@ Toda referência `arquivo:linha` é da RC4. Os benefícios são descritos sem n�
 
 ## 2. Etapa A — linha de base e ensaios sem mudanças de código (pré-requisito)
 
-Os ensaios usam variáveis de ambiente, F10/`settings.ini` e opções de linha de comando.
+Os ensaios usam variáveis de ambiente, F10/`settings.ini` e opções de linha de comando. Roteiro passo a passo para o mantenedor: [STAGE_A_RUNBOOK.md](STAGE_A_RUNBOOK.md).
 
 Nada aqui muda código. Cada ensaio gera os dados que decidem quais itens da etapa B começam.
 

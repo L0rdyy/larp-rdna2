@@ -79,6 +79,7 @@ Bloqueios restantes:
 - Roadmap P0–P4: [ROADMAP.md](ROADMAP.md)
 - Proposta da Fase 1: [docs/rdna2/PHASE1_PROPOSAL.md](docs/rdna2/PHASE1_PROPOSAL.md)
 - Protocolo de benchmark: [docs/rdna2/BENCHMARKS.md](docs/rdna2/BENCHMARKS.md)
+- Roteiro da etapa A (passo a passo para o mantenedor): [docs/rdna2/STAGE_A_RUNBOOK.md](docs/rdna2/STAGE_A_RUNBOOK.md)
 - Notas RDNA 2: [docs/rdna2/RDNA2_OPTIMIZATION.md](docs/rdna2/RDNA2_OPTIMIZATION.md)
 - Arquitetura (resumo do fork): [docs/rdna2/ARCHITECTURE.md](docs/rdna2/ARCHITECTURE.md)
 - Perfil experimental: [profiles/rx6600-8gb.example.ini](profiles/rx6600-8gb.example.ini) (não é lido pelo programa; indica em que arquivo, F10 ou CLI vai cada opção)
@@ -89,7 +90,7 @@ Bloqueios restantes:
 ## 6. Próximos passos (em ordem)
 
 1. Concluir o merge do PR #1 em `develop`, depois da revisão do Codex sobre o diff final.
-2. Fase 1, etapa A (mantenedor, na RX 6600; roteiro em [PHASE1_PROPOSAL](docs/rdna2/PHASE1_PROPOSAL.md) §2): executar o `larp.exe` local com o jogo do próprio usuário. Montar o pacote de teste na configuração do ensaio: Agility 1.620 (conferido), runtime FSR, `LARP_SHADER_REPLACE`. Registrar versões e hashes (BENCHMARKS §1).
+2. Fase 1, etapa A (mantenedor, na RX 6600; plano em [PHASE1_PROPOSAL](docs/rdna2/PHASE1_PROPOSAL.md) §2, passo a passo em [STAGE_A_RUNBOOK](docs/rdna2/STAGE_A_RUNBOOK.md)): executar o `larp.exe` local com o jogo do próprio usuário. Montar o pacote de teste na configuração do ensaio: Agility 1.620 (conferido), runtime FSR, `LARP_SHADER_REPLACE`. Registrar versões e hashes (BENCHMARKS §1).
 3. Na RX 6600, capturar a **linha de base** pelo protocolo de BENCHMARKS (cenários A–E), com `play.log` (FSR `runs=`, orçamento de streaming, linhas `card memory` e de commit) e PresentMon.
 4. Executar o P0 do ROADMAP (P0.1b, P0.2, P0.3, P0.4). Só depois abrir trabalho de código nas `exp/*`, na ordem da [PHASE1_PROPOSAL](docs/rdna2/PHASE1_PROPOSAL.md) §3, e somente para as hipóteses que as medições confirmarem.
 5. Decidir o destino da falha de teste `med3` em GPU AMD (só registrar, ou propor uma correção do teste quando contribuições ao upstream forem autorizadas).
