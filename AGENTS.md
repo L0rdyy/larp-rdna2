@@ -1,3 +1,5 @@
+> **Fork Larp RDNA2 Edition:** além destas regras, siga [AGENTS-RDNA2.md](AGENTS-RDNA2.md) (governança do fork: papéis, revisão e benchmark obrigatório na RX 6600).
+
 # AGENTS.md — Contributor & AI Agent Rules for `larpcity/larp`
 
 Keep work focused, verified, and lightweight. All AI agents (Claude Code, Codex, Cursor, Copilot, custom harnesses) and contributors must follow these rules before creating issues, opening PRs, or posting reviews.
