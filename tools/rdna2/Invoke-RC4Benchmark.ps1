@@ -2,7 +2,7 @@
 param(
     [ValidateSet('Plan','Seed','Warmup','Run')][string]$Mode = 'Plan',
     [ValidateSet('A','B','C','D','E')][string]$Scenario = 'C',
-    [ValidateSet('base','r0','fsr31','720p','seriesx','card6144','stream3072')][string]$Arm = 'base',
+    [ValidateSet('base','r0','fsr31','720p','720p-r0','seriesx','card6144','stream3072')][string]$Arm = 'base',
     [ValidatePattern('^A[0-6]$')][string]$Experiment = 'A0',
     [ValidateRange(1,999)][int]$Attempt = 1,
     [string]$GameExe,
@@ -22,8 +22,8 @@ $cache = Join-Path $work "cache-$Arm"
 $dataRef = Join-Path $reference 'data'
 $cacheRef = Join-Path $reference "cache-$Arm"
 $console = if ($Arm -eq 'seriesx') { 'series-x' } else { 'series-s' }
-$resolution = if ($Arm -eq '720p') { '1280x720' } else { '1920x1080' }
-$upscaler = if ($Arm -eq 'r0') { 'off' } else { 'fsr' }
+$resolution = if ($Arm -in @('720p','720p-r0')) { '1280x720' } else { '1920x1080' }
+$upscaler = if ($Arm -in @('r0','720p-r0')) { 'off' } else { 'fsr' }
 $provider = if ($Arm -eq 'fsr31') { '3.1' } else { '' }
 $seconds = @{ A=3600; B=60; C=120; D=90; E=3000 }[$Scenario]
 
@@ -220,6 +220,13 @@ try {
         Save-Reference $saves $dataRef "$($titles[0].Name)\saves"
     }
     if ($Mode -eq 'Warmup' -and $meta.ExitCode -eq 0) {
+        if ($Arm -eq 'fsr31') {
+            $runs = @(Select-String -LiteralPath (Join-Path $out 'play.log') -Pattern '\bruns="?(?<provider>[0-9][0-9.]*|\?)' -AllMatches |
+                ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups['provider'].Value } | Sort-Object -Unique)
+            if ($runs.Count -ne 1 -or $runs[0] -notmatch '^3\.1\.') {
+                throw "FSR 3.1.x efetivo não confirmado. Consulte $out antes de tentar medir este braço."
+            }
+        }
         if (-not (Get-ChildItem -LiteralPath $cache -Recurse -File -Filter 'warm-manifest-v1.bin' | Select-Object -First 1)) {
             throw 'A sessão terminou sem manifesto warm.'
         }
